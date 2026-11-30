@@ -17,6 +17,8 @@
  * Also rewrites each stock's dividends in dist/ohlc (the chart's ADJ, the scanner, the AI packs) by
  * checking TradingView's record against Yahoo's, dividend by dividend (see chooseDividends). Each one
  * is stated as its share of the previous close on our candles, so our ADJ moves as the chosen source's.
+ * And replaces each session's volume in dist/ohlc with TradingView's (see tvVolumes): the candles are
+ * rebuilt from Yahoo, whose volumes are missing (0) or wrong on many sessions (March 2023, 2010-2013).
  * Writes scripts/listing-anchors.json.
  * Usage: node scripts/fetch-listing-history.mjs [--symbols 2222,1120] [--no-dividends]
  */
@@ -29,7 +31,7 @@ const ROOT = new URL('../', import.meta.url), DIST = new URL('dist/', ROOT), OHL
 const OUT = new URL('scripts/listing-anchors.json', ROOT);
 const arg = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null;
 const only = arg('--symbols') ? new Set(arg('--symbols').split(',')) : null, noDividends = process.argv.includes('--no-dividends');
-let dividendsWritten = 0;
+let dividendsWritten = 0, volumesWritten = 0, volumeSessions = 0;
 const readJson = async url => { try { return JSON.parse(await readFile(url, 'utf8')); } catch { return null; } };
 const yahooJson = async symbol => {
   const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}.SR?period1=${Date.parse(`${HISTORY_START}T00:00:00Z`) / 1000}&period2=${Math.floor(Date.now() / 1000)}&interval=1d&events=div`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
@@ -150,6 +152,31 @@ export function preJoinDividends(tv, from, to) {
   return { mul: trusted ? ev.reduce((m, t) => m / (1 - t.f), 1) : 1, trusted, count: ev.length };
 }
 const round = (x, dp) => Math.round(x * 10 ** dp) / 10 ** dp;
+export const VOLUME_SCALE_SLACK = 0.02; // a session's close ratio this far from the stock's usual one is not the same session
+
+/**
+ * Our candles' volumes with TradingView's put in (pure): `splits` is TradingView's series (v = shares
+ * traded, on its basis), `ours` the candle file. Our closes and TradingView's are on one basis, so its
+ * volume is used as it is; a stock whose history sits on another basis (ours = TradingView × k) gets
+ * TradingView's volume ÷ k. A session whose close doesn't fit that basis, or that TradingView doesn't
+ * have, keeps ours. Returns { v, changed }.
+ */
+export function tvVolumes(splits, ours) {
+  const tv = new Map(splits.filter(x => Number.isFinite(x.v) && x.v > 0 && x.c > 0).map(x => [x.d, x]));
+  const ratio = i => { const t = tv.get(ours.d[i]); return t && ours.c[i] > 0 ? ours.c[i] / t.c : null; };
+  const k = median(ours.d.map((_, i) => ratio(i)).filter(r => r != null));
+  if (k == null) return { v: ours.v, changed: 0 };
+  const scale = Math.abs(k - 1) <= 0.01 ? 1 : k;
+  let changed = 0;
+  const v = ours.v.map((before, i) => {
+    const r = ratio(i);
+    if (r == null || Math.abs(r / k - 1) > VOLUME_SCALE_SLACK) return before;
+    const next = Math.round(tv.get(ours.d[i]).v / scale);
+    if (next !== before) changed += 1;
+    return next;
+  });
+  return { v, changed };
+}
 
 async function main() {
   const data = await readJson(new URL('data.json', DIST)), profiles = await readJson(new URL('company-profiles.json', DIST)) ?? {};
@@ -181,12 +208,18 @@ async function main() {
     anchor.preDiv = round(pre.mul, 6);
     if (!pre.trusted) anchor.divFrom = anchor.join.d; // dividends before our candles left out
     symbols[stock.symbol] = anchor;
+    let div = null;
     if (!noDividends) {
       let yahoo = null;
       try { yahoo = yahooDividendEvents(await yahooJson(stock.symbol)); } catch { /* without Yahoo, every TradingView dividend is checked by the price alone */ }
-      const div = chooseDividends(tv, yahoo ?? [], ours);
-      const full = await readCandles(OHLC, stock.symbol); // re-read: the candles may have moved meanwhile
-      if (full?.d?.at(-1) === ours.d.at(-1)) { await writeCandles(OHLC, { ...full, div, divSource: 'tradingview', divThrough: anchor.anchor.d }); dividendsWritten += 1; }
+      div = chooseDividends(tv, yahoo ?? [], ours);
+    }
+    const full = await readCandles(OHLC, stock.symbol); // re-read: the candles may have moved meanwhile
+    if (full?.d?.at(-1) === ours.d.at(-1)) {
+      const vol = tvVolumes(history.splits, full);
+      await writeCandles(OHLC, { ...full, v: vol.v, ...(div ? { div, divSource: 'tradingview', divThrough: anchor.anchor.d } : {}) });
+      if (div) dividendsWritten += 1;
+      volumesWritten += 1; volumeSessions += vol.changed;
     }
     console.log(`[${done + 1}/${stocks.length}] ${stock.symbol} from ${anchor.base.d}${anchor.complete ? '' : ` (listed ${anchor.listed})`} · official from ${anchor.join.d} · anchor ${anchor.anchor.d} · ${anchor.check.mismatched}/${anchor.check.shared} sessions off · move ${anchor.check.window}%`);
   }
@@ -200,7 +233,7 @@ async function main() {
     note: 'Since-listing anchors from TradingView daily history (scripts/fetch-listing-history.mjs). base = first session on/after listing; join = first session shared with dist/ohlc; anchor = latest shared session; preDiv = dividends reinvested base→join (1 and divFrom = join when the TradingView record there fails the price check). c = close adjusted for capital actions, ca = also adjusted for cash dividends; only ratios between them are used.',
     fetchedAt: new Date().toISOString(), source: 'TradingView', symbols: sorted, failed, unchecked
   }, null, 1) + '\n');
-  console.log(`Anchors for ${Object.keys(sorted).length}/${stocks.length} stocks; dividends checked and rewritten for ${dividendsWritten}; failed ${failed.length}${failed.length ? ': ' + failed.join(', ') : ''}; left out ${unchecked.length}${unchecked.length ? ': ' + unchecked.join(', ') : ''}`);
+  console.log(`Anchors for ${Object.keys(sorted).length}/${stocks.length} stocks; dividends checked and rewritten for ${dividendsWritten}; volumes from TradingView for ${volumesWritten} (${volumeSessions} sessions corrected); failed ${failed.length}${failed.length ? ': ' + failed.join(', ') : ''}; left out ${unchecked.length}${unchecked.length ? ': ' + unchecked.join(', ') : ''}`);
   if (!Object.keys(sorted).length) process.exit(1);
 }
 if (import.meta.url === `file://${process.argv[1]}`) await main();

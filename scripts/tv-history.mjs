@@ -2,12 +2,13 @@
 // draws, read without an account): two series per stock in one session —
 //   splits:    closes adjusted for capital actions only (bonus shares, splits, rights issues)
 //   dividends: the same closes also back-adjusted for cash dividends (TradingView's "ADJ")
-// Both are on the basis of the latest bar: only ratios between dates mean anything.
+// Both are on the basis of the latest bar: only ratios between dates mean anything. Volume (v) is the
+// session's traded shares on the same basis (the volume TradingView's chart shows).
 const URL_WS = 'wss://data.tradingview.com/socket.io/websocket?type=chart';
 const frame = (m, p) => { const s = JSON.stringify({ m, p }); return `~m~${s.length}~m~${s}`; };
 const iso = seconds => new Date((seconds + 3 * 3600) * 1000).toISOString().slice(0, 10); // Riyadh
 
-/** { splits: [{d, o, c}], dividends: [{d, o, c}] } for `TADAWUL:<symbol>`; rejects on error or timeout. */
+/** { splits: [{d, o, c, v}], dividends: [{d, o, c, v}] } for `TADAWUL:<symbol>`; rejects on error or timeout. */
 export function tvDailyHistory(symbol, { bars = 20000, timeoutMs = 45000 } = {}) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(URL_WS, { headers: { Origin: 'https://www.tradingview.com' } });
@@ -38,7 +39,7 @@ export function tvDailyHistory(symbol, { bars = 20000, timeoutMs = 45000 } = {})
             ws.send(frame('create_series', ['cs_2', 's2', 's2', 'y2', '1D', bars, '']));
           } else if (id === 's2') {
             series.dividends = got.s2;
-            const toBars = rows => rows.filter(v => Number.isFinite(v?.[4]) && v[4] > 0).map(v => ({ d: iso(v[0]), o: v[1], c: v[4] }));
+            const toBars = rows => rows.filter(v => Number.isFinite(v?.[4]) && v[4] > 0).map(v => ({ d: iso(v[0]), o: v[1], c: v[4], v: v[5] }));
             done(null, { splits: toBars(series.splits), dividends: toBars(series.dividends) });
           }
         }

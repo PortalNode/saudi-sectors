@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sinceListing, cagr } from './build-since-listing.mjs';
-import { buildAnchor } from './fetch-listing-history.mjs';
+import { buildAnchor, tvVolumes } from './fetch-listing-history.mjs';
 
 const ours = (d, c, div = []) => ({ d, c, div });
 
@@ -137,4 +137,23 @@ test('the base is the first session\'s open, as TradingView\'s «All» (Alinma: 
   // Our own candles alone start from their first open too.
   const c = sinceListing({ ours: { d: ['2020-01-01', '2026-01-01'], o: [9, 12], c: [10, 12], div: [] }, listed: '2020-01-01' });
   assert.equal(c.priceReturn, round2((12 / 9 - 1) * 100));
+});
+
+test('volumes: TradingView\'s replace ours on matching sessions; others keep ours', () => {
+  const ours = { d: ['2023-03-01', '2023-03-02', '2023-03-05', '2023-03-06'], c: [48.07, 49.13, 50.07, 50.4], v: [633, 750, 4684784, 1000] };
+  const splits = [
+    { d: '2023-03-01', c: 48.0666, v: 9465044.4 },
+    { d: '2023-03-02', c: 49.1333, v: 9519403 },
+    { d: '2023-03-05', c: 50.0666, v: 4684784 },
+    { d: '2023-03-06', c: 70, v: 5 } // not the same session price: ours kept
+  ];
+  const r = tvVolumes(splits, ours);
+  assert.deepEqual(r.v, [9465044, 9519403, 4684784, 1000]);
+  assert.equal(r.changed, 2);
+});
+
+test('volumes: a history on another basis gets TradingView\'s volume rescaled', () => {
+  // Our prices are twice TradingView's: half as many shares.
+  const r = tvVolumes([{ d: 'a', c: 5, v: 1000 }, { d: 'b', c: 6, v: 3000 }], { d: ['a', 'b', 'c'], c: [10, 12, 13], v: [1, 1, 7] });
+  assert.deepEqual(r.v, [500, 1500, 7]);
 });
