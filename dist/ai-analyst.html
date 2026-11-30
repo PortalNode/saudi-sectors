@@ -162,7 +162,7 @@
   <header class="site-bar">
     <h1 class="site-name"><a href="index.html">السوق السعودي</a></h1>
     <div class="hero-date">اسأل عن أي شركة مدرجة</div>
-    <nav class="site-nav" aria-label="صفحات الموقع"><a href="index.html">الرئيسية</a><a href="banks.html" data-results-link>البيانات المالية</a><a href="comparison.html">مقارنة النتائج المالية</a><a href="technical-analysis.html">التحليل الفني</a><a href="ai-analyst.html" aria-current="page">المحلل الذكي</a></nav>
+    <nav class="site-nav" aria-label="صفحات الموقع"><a href="index.html">الرئيسية</a><a href="banks.html" data-results-link>البيانات المالية</a><a href="comparison.html">مقارنة النتائج المالية</a><a href="technical-analysis.html">التحليل الفني</a><a href="ai-analyst.html" aria-current="page">المحلل الذكي</a><a href="portfolio.html">المحفظة</a></nav>
     <div class="theme-switch" role="group" aria-label="اختيار مظهر الموقع"><span class="theme-switch-label">المظهر</span><button type="button" data-theme-option="light" aria-pressed="false">فاتح</button><button type="button" data-theme-option="dark" aria-pressed="true">داكن</button></div>
   </header>
 
@@ -182,6 +182,7 @@
         <button type="button" data-scope="market" aria-pressed="true">السوق كامل</button>
         <button type="button" data-scope="sector" aria-pressed="false">قطاع</button>
         <button type="button" data-scope="company" aria-pressed="false">شركة</button>
+        <button type="button" data-scope="portfolio" aria-pressed="false">محفظتي</button>
       </div>
       <div class="ai-pick" id="pick-sector" hidden>
         <label for="sector-select">القطاع</label>
@@ -249,6 +250,7 @@
 </main>
 
 <script src="ai-config.js?v=ai-20261120"></script>
+<script src="portfolio-store.js?v=pf-20261130"></script>
 <script type="module">
 import { renderAnswer, toLatinDigits } from "./ai-format.mjs?v=ai-20261121c";
 const QUICK = {
@@ -287,6 +289,14 @@ const QUICK = {
   ["مقارنة بالمنافسين","قارن الشركة بأكبر منافسيها في القطاع من حيث الحجم والمكرر والعائد والأداء، وأين تتميز أو تتأخر؟"],
   ["الأداء منذ الإدراج","كم ارتفع السهم منذ إدراجه بدون التوزيعات ومع إعادة استثمارها؟ وما العائد السنوي المركب لكل منهما، وكم أضافت التوزيعات؟ وكيف يقارن ذلك بأداء السهم في آخر سنة؟"],
   ["موعد النتائج","متى تعلن الشركة نتائجها القادمة؟ اذكر الموعد المتوقع ونطاقه ودرجة الثقة، ومتى أعلنت الفترة نفسها في السنوات السابقة، وكيف يتحرك السهم عادة بعد إعلان النتائج."],
+  ],
+  // المحفظة الافتراضية (portfolio.html): نصها من هذا المتصفح، مع ملخص السوق وملفات أكبر مراكزها
+  portfolio: [
+    ["تقييم محفظتي","قيّم محفظتي الافتراضية: أداؤها مقابل 20,000 ريال، وكل مركز فيها هل ما زالت أطروحته قائمة بالأرقام، والتنويع والمخاطر."],
+    ["أقوى وأضعف مركز","ما أقوى مركز في محفظتي وأضعفه من حيث الأرباح والتقييم والوضع الفني؟ وما الذي يستحق المراقبة في كل منهما؟"],
+    ["التنويع والمخاطر","هل محفظتي متنوعة بما يكفي؟ حلل التركز في الأسهم والقطاعات ونسبة النقد، وما المخاطر الأكبر؟"],
+    ["مستويات المراقبة","لكل مركز في محفظتي: أقرب دعم ومقاومة، وموعد النتائج القادم، والرقم أو المستوى الذي يُبطل فكرة الاحتفاظ به."],
+    ["بناء محفظة 20 ألف","كيف أبني محفظة متنوعة بـ20,000 ريال من السوق السعودي؟ اقترح أسلوب التوزيع على القطاعات والأوزان وما يُراعى في الاختيار، مع أمثلة من بيانات السوق."],
   ],
 };
 const ENDPOINT = String(window.AI_ENDPOINT || "").trim();
@@ -375,6 +385,8 @@ fetch("https://openrouter.ai/api/v1/models").then(r=>r.ok?r.json():null).then(j 
 /* ---------- قائمة الشركات (محلية) ---------- */
 const market = await fetch("data.json").then(r=>r.json());
 for (const sec of market.sectors) for (const st of sec.stocks) all.push({...st, sector: sec.name, _n: norm(st.name)});
+// أسعار المحفظة الافتراضية من data.json نفسه
+const priceMap = new Map(all.map(s => [String(s.symbol), s])); priceMap.asOf = market.asOf;
 
 let hi = -1, list = [];
 function showSugg(){
@@ -398,7 +410,7 @@ document.addEventListener("click", e => { if (!e.target.closest(".ai-pick")) sug
 let scope = "market", marketPack = null;
 // no-cache: يتحقق المتصفح من الخادم في كل مرة، فلا يُرسل للنموذج ملف قديم بعد تحديث البيانات.
 const getPack = path => fetch(path, { cache: "no-cache" }).then(r=>r.ok?r.json():null).catch(()=>null);
-const SCOPE_LABEL = { market: "جدول السوق كاملًا", sector: "جدول القطاع", company: "ملف الشركة" };
+const SCOPE_LABEL = { market: "جدول السوق كاملًا", sector: "جدول القطاع", company: "ملف الشركة", portfolio: "محفظة السائل الافتراضية وملخص السوق" };
 function setScopeUI(next){
   scope = next;
   document.querySelectorAll(".ai-scope button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.scope === next)));
@@ -449,9 +461,44 @@ async function choose(st){
     bar: `<span class="symbol-badge">${st.symbol}</span><strong>${esc(st.name)}</strong><span class="ai-sector">${esc(st.sector)}</span><span class="ai-price"><span class="n">${fmt(st.price)}</span> ريال ${chg(st.day)}</span>`,
     ready: `<b>${esc(st.name)} جاهزة</b>اختر سؤالًا جاهزًا أو اكتب سؤالك.` });
 }
+/* ---------- محفظتي: المحفظة الافتراضية من هذا المتصفح (portfolio-store.js)، ولا تُحفظ في أي خادم ---------- */
+const PF = window.Portfolio;
+const PF_FILES = 5; // ملفات أكبر المراكز المرفقة مع السؤال
+const portfolioText = () => PF ? PF.aiText(PF.load(), priceMap) : "";
+const portfolioSymbols = () => PF ? PF.summary(PF.load(), priceMap).rows.slice(0, PF_FILES).map(r => r.symbol) : [];
+const portfolioPackText = () => `${portfolioText()}\n\nملخص السوق (رؤوس القطاعات ومؤشر تاسي):\n${marketPack?.digest || ""}`;
+async function openPortfolio(){
+  setScopeUI("portfolio");
+  marketPack ??= await getPack("ai/market.json");
+  if (!PF || !marketPack) { await showPack(null, {}); return; }
+  const state = PF.load(), s = PF.summary(state, priceMap);
+  const held = (await Promise.all(portfolioSymbols().map(sym => getPack(`ai/${sym}.json`)))).filter(Boolean);
+  const text = portfolioPackText();
+  const pack = { scope: "portfolio", id: "market", name: "محفظتي الافتراضية", system: marketPack.system, portfolio: marketPack.portfolio || "", text,
+    tokens: tok(marketPack.system + (marketPack.portfolio || "") + text) + held.reduce((n, p) => n + (p.tokens || 0), 0), rawTokens: held.reduce((n, p) => n + (p.rawTokens || 0), 0) + (marketPack.rawTokens || 0),
+    sources: [["محفظتك من هذا المتصفح", `${s.rows.length} مراكز · ${state.trades.length} عملية`], ["ملخص السوق", market.asOf || ""], ...held.map(p => [`ملف ${p.name}`, "مركز في المحفظة"])] };
+  const empty = !s.rows.length;
+  await showPack(pack, { url: "?scope=portfolio",
+    bar: `<strong>محفظتي الافتراضية</strong><span class="ai-sector">${s.rows.length} مراكز · النقد <span class="n">${fmt(s.cash)}</span> ريال · <a href="portfolio.html">فتح المحفظة</a></span><span class="ai-price"><span class="n">${fmt(s.total)}</span> ريال ${chg(s.pnlPct)}</span>`,
+    ready: empty ? `<b>محفظتك نقد بالكامل (${fmt(s.cash)} ريال)</b>اشترِ من زر «شراء» في شارت أي سهم أو من <a href="portfolio.html">صفحة المحفظة</a>، أو اسأل كيف تبني محفظة متنوعة بـ20,000 ريال.`
+      : `<b>محفظتك جاهزة</b>${s.rows.length} مراكز بقيمة ${fmt(s.total)} ريال. يُرفق مع سؤالك نص المحفظة وملفات أكبر ${Math.min(PF_FILES, s.rows.length)} مراكز، وكل ذلك من هذا المتصفح.` });
+}
+function portfolioReading(){
+  const s = PF.summary(PF.load(), priceMap), sg = v => `${v>0?"+":""}${fmt(v)}`;
+  const best = [...s.rows].sort((a,b)=>b.pnlPct-a.pnlPct), top = s.rows[0];
+  const sectors = Object.entries(s.sectors).sort((a,b)=>b[1]-a[1]);
+  return [
+    `## الخلاصة`,
+    `قيمة المحفظة ${fmt(s.total)} ريال، بعائد ${sg(s.pnl)} ريال (${sg(s.pnlPct)}%) مقابل رأس المال ${fmt(s.start)} ريال. النقد ${fmt(s.cash)} ريال (${fmt(s.total ? s.cash/s.total*100 : 100)}%).`,
+    s.rows.length ? `## المراكز` : `المحفظة كلها نقد، ولا توجد مراكز مفتوحة.`,
+    s.rows.length ? `| الرمز | الشركة | الوزن | الربح/الخسارة | % |\n|---|---|---|---|---|\n${s.rows.map(r => `| ${r.symbol} | ${r.name} | ${fmt(r.weight)}% | ${sg(r.pnl)} | ${sg(r.pnlPct)}% |`).join("\n")}` : "",
+    s.rows.length ? `## التركز\n- أكبر مركز ${top.name} بوزن ${fmt(top.weight)}%.\n- أكبر قطاع ${sectors[0][0]} بوزن ${fmt(sectors[0][1])}%.\n- الأفضل أداءً ${best[0].name} (${sg(best[0].pnlPct)}%)، والأضعف ${best.at(-1).name} (${sg(best.at(-1).pnlPct)}%).\n- الربح المحقق ${sg(s.realized)} ريال، وغير المحقق ${sg(s.unrealized)} ريال.` : "",
+  ].filter(Boolean).join("\n\n");
+}
 document.querySelector(".ai-scope").onclick = e => {
   const b = e.target.closest("button[data-scope]"); if (!b || busy) return;
-  if (b.dataset.scope === "market") openMarket();
+  if (b.dataset.scope === "portfolio") openPortfolio();
+  else if (b.dataset.scope === "market") openMarket();
   else if (b.dataset.scope === "sector") openSector();
   else { setScopeUI("company"); current = null; setEnabled(false); $("company-bar").hidden = true; updateMeter(); resetChat(`<b>اختر شركة</b>اكتب اسمها أو رمزها في خانة البحث.`); input.focus(); }
 };
@@ -529,8 +576,16 @@ async function ask(question, label){
   // شركات ذكرها السائل بالاسم أو الرمز: يُرفق ملف كل منها مع السؤال.
   const named = label ? [] : mentionedStocks(question, current.st?.symbol);
   const extras = (await Promise.all(named.map(s => getPack(`ai/${s.symbol}.json`)))).filter(Boolean);
-  const extraText = extras.map(p => `\n\n--- ملف شركة ذكرها السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join("");
-  chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(toLatinDigits(label||question))}${extras.length ? `<small class="ai-attached">أُرفقت بيانات: ${extras.map(p=>esc(p.name)).join("، ")}</small>` : ""}</div>`);
+  // المحفظة الافتراضية: في نطاق «محفظتي» نصها المحدّث وملفات أكبر مراكزها، وفي غيره نصها إذا ذكرها السائل
+  const pfScope = current.scope === "portfolio";
+  if (pfScope) current.text = portfolioPackText();
+  const pfText = PF && !pfScope && /محفظت/.test(question) ? portfolioText() : "";
+  const held = pfScope ? (await Promise.all(portfolioSymbols().filter(sym => !extras.some(p => p.symbol === sym)).map(sym => getPack(`ai/${sym}.json`)))).filter(Boolean) : [];
+  const extraText = (pfText ? `\n\n--- ${pfText}` : "")
+    + held.map(p => `\n\n--- ملف شركة في محفظة السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join("")
+    + extras.map(p => `\n\n--- ملف شركة ذكرها السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join("");
+  const attached = [...(pfText ? ["محفظتك"] : []), ...held.map(p => p.name), ...extras.map(p => p.name)];
+  chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(toLatinDigits(label||question))}${attached.length ? `<small class="ai-attached">أُرفقت بيانات: ${attached.map(esc).join("، ")}</small>` : ""}</div>`);
   const card = document.createElement("article"); card.className = "msg bot";
   card.innerHTML = `<header class="msg-head"><img src="favicon-32x32.png?v=20261120-favicon2" alt=""><b>المحلل الذكي</b><span class="msg-model">${esc(modelEl.selectedOptions[0]?.textContent.split(" — ")[0] || "")}</span></header><div class="msg-body"><span class="ai-thinking"><span class="typing"><i></i><i></i><i></i></span>المحلل يقرأ البيانات…</span></div>`;
   const bot = card.querySelector(".msg-body");
@@ -588,9 +643,9 @@ async function ask(question, label){
       const id = current.scope === "company" ? current.symbol : current.id;
       const twoStage = current.scope !== "company" && current.pick && current.deep;
       answer = await run({
-        system: twoStage ? `${current.system}\n\n${current.pick}` : current.system,
+        system: twoStage ? `${current.system}\n\n${current.pick}` : pfScope ? `${current.system}\n\n${current.portfolio}` : current.system,
         data: `(${SCOPE_LABEL[current.scope] || "ملف الشركة"})\n${current.text}${extraText}`,
-        proxy: { scope: current.scope, id, extra: extras.map(p => p.symbol) }, hide: twoStage });
+        proxy: { scope: current.scope, id, extra: [...held, ...extras].map(p => p.symbol), ...(pfScope || pfText ? { portfolio: pfScope ? portfolioText() : pfText } : {}) }, hide: twoStage });
       // المرحلة الثانية: النموذج رشّح شركات، فنرفق ملفاتها الكاملة ونطلب التحليل المفصل.
       const picks = twoStage ? parsePicks(answer) : null;
       if (picks) {
@@ -614,6 +669,7 @@ async function ask(question, label){
   }
   // عند فشل الاتصال تظهر رسالة الخطأ فقط، والقراءة الآلية تظهر فقط حين لا يكون المحلل مفعّلًا أصلًا.
   if (failure) bot.innerHTML = `<p class="down">${esc(failure)}</p>`;
+  else if (offline && pfScope && PF) { answer = portfolioReading(); bot.innerHTML = `<p class="ai-local">قراءة آلية من أرقام محفظتك، وليست من الذكاء الاصطناعي. ضع مفتاح OpenRouter في الإعدادات ليحلل المحلل مراكزك.</p>` + md(answer); }
   else if (offline && current.scope !== "company") bot.innerHTML = `<p class="ai-local">ضع مفتاح OpenRouter في الإعدادات ليجيبك المحلل عن السوق والقطاعات. القراءة الآلية بدون مفتاح متاحة لملف الشركة فقط.</p>`;
   else if (offline) { await new Promise(r=>setTimeout(r,300)); answer = numbersReading(); bot.innerHTML = `<p class="ai-local">قراءة آلية محسوبة من الأرقام، وليست من الذكاء الاصطناعي. ضع مفتاح OpenRouter في الإعدادات لتحصل على تحليل المحلل.</p>` + md(answer); }
   if (!failure && !offline) { history.push({role:"user",content:question},{role:"assistant",content:answer}); history = history.slice(-6); }
@@ -679,6 +735,7 @@ function numbersReading(){
 const params = new URLSearchParams(location.search);
 const preStock = params.get("s") && all.find(s => s.symbol === params.get("s"));
 if (preStock) choose(preStock);
+else if (params.get("scope") === "portfolio") openPortfolio();
 else if (params.get("sector")) openSector(params.get("sector"));
 else openMarket();
 updateMeter();

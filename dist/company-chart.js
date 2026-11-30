@@ -289,6 +289,16 @@
     s.onload = () => resolve(window.LightweightCharts); s.onerror = () => { libPromise = null; reject(new Error('chart library unavailable')); };
     document.head.append(s);
   });
+  // المحفظة الافتراضية (portfolio-store.js): تُحمَّل مع الشارت لزرّي الشراء والبيع وعلامات العمليات على الشموع.
+  // تعذّر تحميلها لا يوقف الشارت: يختفي الزران فقط.
+  const PF_SCRIPT = 'portfolio-store.js?v=pf-20261130';
+  let pfPromise = null;
+  const loadPortfolio = () => pfPromise ??= new Promise(resolve => {
+    if (window.Portfolio) return resolve(window.Portfolio);
+    const s = document.createElement('script'); s.src = PF_SCRIPT; s.async = true;
+    s.onload = () => resolve(window.Portfolio || null); s.onerror = () => { pfPromise = null; resolve(null); };
+    document.head.append(s);
+  });
 
   /* ---------- البيانات ---------- */
   const bars = file => file.d.map((d, i) => ({ time: d, open: file.o[i], high: file.h[i], low: file.l[i], close: file.c[i], volume: file.v[i] }));
@@ -465,6 +475,7 @@
           ${dividends.length ? `<div class="cq-range" role="group" aria-label="التوزيعات">${chip('adj', '1', 'ADJ', state.adj, 'تعديل الأسعار للتوزيعات النقدية، كما في زر ADJ في TradingView')}${chip('divmarks', '1', 'علامات D', state.divMarks, 'إظهار علامة D على شمعة استحقاق كل توزيع نقدي أو إخفاؤها')}</div>` : ''}
         </div>
         <div class="cc-end">
+          <div class="cc-trade" role="group" aria-label="المحفظة الافتراضية" hidden></div>
           <span class="cq-range-change cc-change"></span>
           <button type="button" class="cc-full-btn" data-full aria-pressed="false" title="تكبير الرسم البياني ليملأ الشاشة (F)">${ICON_FULL}<span>ملء الشاشة</span></button>
         </div>
@@ -518,7 +529,7 @@
       tick();
     }
     const ilegend = panel.querySelector('.cc-ilegend'), stage = panel.querySelector('.cc-stage'), dlg = panel.querySelector('.cc-dlg');
-    let chart = null, LWC = null, colors = null, data = [], main = null, calc = {}, drawn = [], preview = null;
+    let chart = null, LWC = null, colors = null, data = [], main = null, calc = {}, drawn = [], preview = null, markerApi = null, PF = window.Portfolio || null;
     // المؤشرات على الشارت: المؤشر المحدد، ولوحة كل مؤشر، وخطوطه (لتحديده بالضغط عليه)
     let selInd = null, paneIds = [null], indLines = [], selPrims = [];
     // تحرير الرسوم: الرسمة المحددة، والسحب الجاري، ونقطة المغناطيس تحت المؤشر قبل الضغطة الأولى
@@ -1079,12 +1090,7 @@
       if (selInd && !shownInd(selInd)) selInd = null;
       renderIndRows();
       requestAnimationFrame(positionIndRows); setTimeout(positionIndRows, 80); // بعد أن ترسم المكتبة اللوحات بأحجامها
-      if (state.interval === 'd') {
-        // علامة D على شمعة استحقاق كل توزيع، كما في TradingView، وعلامة القفزات غير المفسَّرة
-        const marks = bigJumps(file).filter(f => data.some(b => b.time === f.date)).map(f => ({ time: f.date, position: 'aboveBar', color: colors.gold, shape: 'arrowDown', text: `${f.change > 0 ? '+' : ''}${f2.format(f.change)}%` }));
-        if (state.divMarks) for (const [date, amount] of dividends) { const b = data.find(x => x.time >= date); if (b) marks.push({ time: b.time, position: 'belowBar', color: colors.gold, shape: 'circle', text: 'D', size: 0.6 }); }
-        if (marks.length) LWC.createSeriesMarkers(main, marks.sort((a, b) => a.time < b.time ? -1 : 1));
-      }
+      markerApi = LWC.createSeriesMarkers(main, chartMarks());
       main.attachPrimitive(overlay);
       drawn = []; paintDrawings();
       if (state.tool) chart.applyOptions({ handleScroll: false, handleScale: false });
@@ -1096,6 +1102,40 @@
       apply(); requestAnimationFrame(() => requestAnimationFrame(apply));
       showLegend(null);
     }
+
+    // علامات الشموع: في اليومي علامة D لكل توزيع وعلامة القفزات غير المفسَّرة، وفي كل الفترات عمليات المحفظة الافتراضية
+    // (سهم أخضر تحت الشمعة للشراء وأحمر فوقها للبيع، على الشمعة التي تضم تاريخ العملية)
+    const barAt = date => { let lo = 0, hi = data.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (data[m].time <= date) { at = m; lo = m + 1; } else hi = m - 1; } return at < 0 ? null : data[at]; };
+    function chartMarks() {
+      const marks = [];
+      if (state.interval === 'd') {
+        marks.push(...bigJumps(file).filter(f => data.some(b => b.time === f.date)).map(f => ({ time: f.date, position: 'aboveBar', color: colors.gold, shape: 'arrowDown', text: `${f.change > 0 ? '+' : ''}${f2.format(f.change)}%` })));
+        if (state.divMarks) for (const [date] of dividends) { const b = data.find(x => x.time >= date); if (b) marks.push({ time: b.time, position: 'belowBar', color: colors.gold, shape: 'circle', text: 'D', size: 0.6 }); }
+      }
+      if (PF) for (const t of PF.tradesFor(PF.load(), symbol)) {
+        const b = barAt(t.d); if (!b) continue;
+        marks.push(t.side === 'buy'
+          ? { time: b.time, position: 'belowBar', color: colors.up, shape: 'arrowUp', text: `شراء ${t.qty}` }
+          : { time: b.time, position: 'aboveBar', color: colors.down, shape: 'arrowDown', text: `بيع ${t.qty}` });
+      }
+      return marks.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+    }
+    // زرّا الشراء والبيع في المحفظة الافتراضية (البيع يظهر حين تملك السهم). المؤشر TASI لا يُشترى.
+    const tradeBox = panel.querySelector('.cc-trade');
+    function renderTrade() {
+      if (!tradeBox) return;
+      const ok = !!PF && /^\d{4}$/.test(String(symbol));
+      tradeBox.hidden = !ok;
+      if (!ok) { tradeBox.innerHTML = ''; return; }
+      PF.ensureCss();
+      const held = PF.load().positions[String(symbol)];
+      tradeBox.innerHTML = `${held ? `<a class="cc-trade-held" href="portfolio.html" title="فتح المحفظة الافتراضية">تملك <bdi>${held.qty}</bdi> سهم</a>` : ''}<button type="button" class="cc-trade-btn pf-trade-btn buy" data-trade="buy" title="شراء في المحفظة الافتراضية (رأس مال 20,000 ريال)">شراء</button>${held ? '<button type="button" class="cc-trade-btn pf-trade-btn sell" data-trade="sell" title="بيع من المحفظة الافتراضية">بيع</button>' : ''}`;
+    }
+    // عملية من هذا الشارت أو من تبويب آخر: تُحدَّث العلامات والزران دون إعادة بناء الشارت
+    const onPortfolio = () => { renderTrade(); if (chart && markerApi) markerApi.setMarkers(chartMarks()); };
+    const onPortfolioStorage = event => { if (event.key === PF?.KEY) onPortfolio(); };
+    window.addEventListener('portfolio-change', onPortfolio);
+    window.addEventListener('storage', onPortfolioStorage);
 
     // العرض الافتراضي لمدة العرض المختارة، مع مساحة فارغة بعد آخر شمعة (نحو 8% من العرض) للرسم في المستقبل كما في TradingView
     function fitRange() {
@@ -1856,8 +1896,9 @@
     }
 
     panel.addEventListener('click', event => {
-      const b = event.target.closest('[data-home],[data-adj],[data-divmarks],[data-type],[data-interval],[data-crange],[data-ind],[data-tool],[data-tdel],[data-undo],[data-redo],[data-fibset],[data-magnet],[data-reset],[data-full],[data-cursor],[data-menu],[data-lock],[data-hide],[data-search],[data-fav],[data-stay],[data-favbar]'); if (!b) return;
+      const b = event.target.closest('[data-trade],[data-home],[data-adj],[data-divmarks],[data-type],[data-interval],[data-crange],[data-ind],[data-tool],[data-tdel],[data-undo],[data-redo],[data-fibset],[data-magnet],[data-reset],[data-full],[data-cursor],[data-menu],[data-lock],[data-hide],[data-search],[data-fav],[data-stay],[data-favbar]'); if (!b) return;
       if (b.hasAttribute('data-search')) { openSearch(searchPop.hidden); return; }
+      if (b.dataset.trade) { PF?.openTrade({ side: b.dataset.trade, symbol: String(symbol), fallback: raw.length ? { price: raw.at(-1).close, date: raw.at(-1).time } : null }); return; }
       if (b.hasAttribute('data-home')) { show(home.symbol); return; }
       if (!chart) return;
       if (b.dataset.menu) { openFlyout(b.dataset.menu, b); return; }
@@ -1895,9 +1936,9 @@
     });
 
     const theme = new MutationObserver(() => { if (!chart) return; colors = palette(panel); build(true); });
-    current = { destroy({ keepFull = false } = {}) { if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); chart?.remove(); chart = null; } };
-    loadLib().then(lib => {
-      LWC = lib; colors = palette(panel);
+    current = { destroy({ keepFull = false } = {}) { if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); window.removeEventListener('portfolio-change', onPortfolio); window.removeEventListener('storage', onPortfolioStorage); chart?.remove(); chart = null; } };
+    Promise.all([loadLib(), loadPortfolio()]).then(([lib, pf]) => {
+      LWC = lib; colors = palette(panel); PF = pf; renderTrade();
       setTool(null);
       build(false);
       if (keepFull) setFull(true);
@@ -1907,5 +1948,5 @@
   }
 
   // الحسابات مكشوفة للاختبارات
-  window.CompanyChart = { mount, load: loadCandleFile, indexEntry: INDEX_ENTRY, calc: { joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween } };
+  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween } };
 })();

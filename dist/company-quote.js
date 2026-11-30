@@ -183,12 +183,25 @@
 
   function card(stock) {
     return `
-      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag">${stock.priceStatus === 'official_close' ? 'إغلاق رسمي' : 'آخر سعر متاح'} · ${esc(dotDate(stock.priceDate))} · المصدر: تداول السعودية</span></div></div>
+      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag">${stock.priceStatus === 'official_close' ? 'إغلاق رسمي' : 'آخر سعر متاح'} · ${esc(dotDate(stock.priceDate))} · المصدر: تداول السعودية</span></div><div class="cc-trade cq-trade" role="group" aria-label="المحفظة الافتراضية" hidden></div></div>
       <div class="cq-body">
         <div class="cq-figures">${figures(stock)}</div>
         <div class="cq-mini-slot"><p class="cq-empty cq-mini-empty">جار تحميل الشارت…</p></div>
       </div>`;
   }
+
+  // المحفظة الافتراضية (portfolio-store.js يحمّله company-chart.js): زرّا الشراء والبيع في بطاقة السهم.
+  // التنفيذ ونافذة الكمية في portfolio-store.js، وعلامات العمليات في الشارت الكامل بصفحة التحليل الفني.
+  function paintTrade() {
+    const PF = window.Portfolio, slot = document.querySelector('#company-quote .cq-trade');
+    if (!PF || !slot || !/^\d{4}$/.test(shown || '')) return;
+    PF.ensureCss();
+    const held = PF.load().positions[shown];
+    slot.hidden = false;
+    slot.innerHTML = `${held ? `<a class="cc-trade-held" href="portfolio.html" title="فتح المحفظة الافتراضية">تملك <bdi>${held.qty}</bdi> سهم</a>` : ''}<button type="button" class="cc-trade-btn pf-trade-btn buy" data-cq-trade="buy" title="شراء في المحفظة الافتراضية (رأس مال 20,000 ريال)">شراء</button>${held ? '<button type="button" class="cc-trade-btn pf-trade-btn sell" data-cq-trade="sell" title="بيع من المحفظة الافتراضية">بيع</button>' : ''}`;
+  }
+  window.addEventListener('portfolio-change', paintTrade);
+  window.addEventListener('storage', event => { if (event.key === window.Portfolio?.KEY) paintTrade(); });
 
   async function paint() {
     const heading = document.querySelector('.bank-heading');
@@ -203,11 +216,16 @@
       box.id = 'company-quote';
       box.className = 'company-profile company-quote cq-wide';
       box.setAttribute('aria-labelledby', 'cq-title');
+      box.addEventListener('click', event => {
+        const b = event.target.closest('[data-cq-trade]');
+        if (b) window.Portfolio?.openTrade({ side: b.dataset.cqTrade, symbol: shown });
+      });
     }
     // يبقى تحت النبذة حتى لو أُعيد رسمها
     if (box.previousElementSibling !== anchor) anchor.after(box);
     shown = symbol;
     box.innerHTML = card(stock);
+    window.CompanyChart?.portfolio?.().then(paintTrade);
     const [ohlc, intraday] = await Promise.all([loadCandles(symbol), loadIntraday(symbol)]), slot = box.querySelector('.cq-mini-slot');
     if (shown !== symbol || !slot) return;
     const render = () => {

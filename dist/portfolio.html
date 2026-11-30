@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11161d">
+  <meta name="description" content="محفظة افتراضية برأس مال 20,000 ريال لتجربة شراء وبيع أسهم السوق السعودي من شارت السهم، محفوظة في متصفحك.">
+  <title>المحفظة الافتراضية | السوق السعودي</title>
+  <script src="theme.js?v=20261105"></script>
+  <link rel="stylesheet" href="styles.css?v=sticky-page-20261105-summary-fit">
+  <link rel="stylesheet" href="theme.css?v=20261105">
+  <link rel="stylesheet" href="layout.css?v=logos-20261116">
+  <link rel="stylesheet" href="mobile.css?v=mobile-20261119g">
+  <link rel="icon" href="favicon.ico?v=20261120-favicon2" sizes="any" type="image/x-icon">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=20261120-favicon2">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=20261120-favicon2">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261120-favicon2">
+  <link rel="manifest" href="site.webmanifest?v=20261120-favicon2">
+  <link rel="stylesheet" href="el7-theme.css?v=20261123d">
+  <link rel="stylesheet" href="portfolio.css?v=pf-20261130">
+</head>
+<body class="pf-body">
+  <main class="main-content">
+    <header class="site-bar">
+      <h1 class="site-name"><a href="index.html">السوق السعودي</a></h1>
+      <nav class="site-nav" aria-label="صفحات الموقع"><a href="index.html">الرئيسية</a><a href="banks.html" data-results-link>البيانات المالية</a><a href="comparison.html">مقارنة النتائج المالية</a><a href="technical-analysis.html">التحليل الفني</a><a href="ai-analyst.html">المحلل الذكي</a><a href="portfolio.html" aria-current="page">المحفظة</a></nav>
+      <div class="theme-switch" role="group" aria-label="اختيار مظهر الموقع"><span class="theme-switch-label">المظهر</span><button type="button" data-theme-option="light" aria-pressed="false">فاتح</button><button type="button" data-theme-option="dark" aria-pressed="true">داكن</button></div>
+    </header>
+
+    <div class="pf-page" id="pf-page">
+      <section class="pf-hero" aria-label="ملخص المحفظة">
+        <div class="pf-hero-main">
+          <div class="pf-title">
+            <h2>المحفظة الافتراضية</h2>
+            <p>رأس مال تجريبي <bdi>20,000</bdi> ريال. اشترِ من زر «شراء» في شارت أي سهم أو من هنا، وتابع الربح والخسارة بأسعار الموقع. لا تُنفَّذ أي عملية حقيقية.</p>
+          </div>
+          <div class="pf-hero-value">
+            <span class="pf-hero-label">القيمة الإجمالية (ريال)</span>
+            <b id="pf-total" dir="ltr">—</b>
+            <div class="pf-hero-pills" id="pf-pills"></div>
+          </div>
+          <div class="pf-alloc" id="pf-alloc"></div>
+        </div>
+        <div class="pf-actions">
+          <button type="button" class="pf-btn primary pf-trade-btn buy" data-pf-buy>شراء سهم</button>
+          <button type="button" class="pf-btn" data-pf-export>نسخ المحفظة</button>
+          <button type="button" class="pf-btn" data-pf-reset>إعادة تعيين</button>
+        </div>
+      </section>
+
+      <div class="pf-cards pf-kpis" id="pf-kpis"></div>
+
+      <section class="pf-panel" data-sec="positions" aria-labelledby="pf-pos-title">
+        <h3 id="pf-pos-title">المراكز <small id="pf-pos-count">0</small></h3>
+        <div id="pf-positions"><p class="pf-muted" role="status">جار تحميل الأسعار…</p></div>
+      </section>
+
+      <section class="pf-panel" data-sec="trades" aria-labelledby="pf-trades-title">
+        <h3 id="pf-trades-title">سجل العمليات <small id="pf-trades-count">0</small></h3>
+        <div id="pf-trades"></div>
+      </section>
+
+      <p class="pf-note-box pf-muted">المحفظة محفوظة في هذا المتصفح فقط (localStorage)، فلا تظهر في جهاز أو متصفح آخر وتُحذف إن مسحت بيانات الموقع. الأسعار من بيانات الموقع: آخر إغلاق رسمي، أو السعر المتأخر أثناء الجلسة. الكمية أسهم كاملة وبلا عمولات. <a href="ai-analyst.html?scope=portfolio">اسأل المحلل الذكي عن محفظتك</a>. هذه أداة تعليمية وليست توصية بالشراء أو البيع.</p>
+      <p class="pf-status" id="pf-status" role="status" aria-live="polite"></p>
+    </div>
+    <noscript><p class="financial-status">يرجى تفعيل JavaScript لعرض المحفظة.</p></noscript>
+  </main>
+  <script src="portfolio-store.js?v=pf-20261130" defer></script>
+  <script src="portfolio-page.js?v=pf-20261130" defer></script>
+  <script src="layout.js?v=statements-20261125" defer></script>
+  <script src="e7-bars.js?v=20261123" defer></script>
+</body>
+</html>

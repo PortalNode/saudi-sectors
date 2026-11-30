@@ -1,0 +1,118 @@
+/* المحفظة الافتراضية: صفحة portfolio.html، ونافذة الشراء والبيع، وزرّا الشراء والبيع في شارت السهم.
+   الشكل العام (البطاقات، الكبسولات، الأيقونات) في el7-theme.css تحت «المحفظة»؛ هنا التخطيط الأساسي فقط بألوان الثيم. */
+:root{--cq-up:#22c55e;--cq-down:#f05252}
+:root[data-theme="light"]{--cq-up:#15803d;--cq-down:#d92d20}
+.pf-n{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.pf-up{color:var(--cq-up)}.pf-down{color:var(--cq-down)}
+html.pf-lock{overflow:hidden}
+
+/* ---------- الصفحة ---------- */
+.pf-page{display:grid;gap:14px;padding:16px 0 40px;color:var(--pf-ink)}
+.pf-hero .pf-title h2{color:var(--pf-ink)}
+.pf-hero .pf-title p{line-height:1.8}
+.pf-actions{display:grid;gap:8px}
+.pf-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid var(--pf-line);border-radius:10px;background:var(--e7-tile);color:var(--pf-ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:none}
+.pf-btn:hover{border-color:color-mix(in srgb,var(--pf-gold) 45%,var(--pf-line))}
+.pf-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.pf-card{display:grid;align-content:start}
+.pf-card > b{color:var(--pf-ink)}
+.pf-card > b.pf-up{color:var(--cq-up)}.pf-card > b.pf-down{color:var(--cq-down)}
+.pf-panel{min-width:0}
+.pf-panel > h3{color:var(--pf-ink)}
+.pf-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.pf-page table.pf-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;table-layout:auto}
+.pf-page .pf-table :is(th,td){height:auto;text-align:right;white-space:nowrap;border-bottom:1px solid var(--pf-line);background:transparent;color:var(--pf-ink)}
+.pf-page .pf-table tbody tr:last-child td{border-bottom:0}
+.pf-page .pf-table th.pf-n,.pf-page .pf-table td.pf-n{direction:rtl;text-align:center}
+.pf-page .pf-table td.pf-n{font-variant-numeric:tabular-nums}
+.pf-table .sym{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.pf-table .sym:hover b,.pf-table .sym:hover > span:last-child{color:var(--pf-gold)}
+.pf-table .pf-sub{direction:ltr;unicode-bidi:isolate}
+.pf-table td:first-child .pf-sub{direction:rtl}
+.pf-page .pf-table td.pf-up,.pf-page .pf-table .pf-sub.pf-up{color:var(--cq-up)}
+.pf-page .pf-table .pf-sub.pf-down{color:var(--cq-down)}
+.pf-act{text-align:left}
+.pf-act-m{display:none}
+.pf-mini{font:inherit;font-size:12px;cursor:pointer}
+.pf-empty{padding:22px 16px;border:1px dashed var(--pf-line);border-radius:var(--e7-r-sm,12px);text-align:center;color:var(--pf-muted)}
+.pf-empty b{display:block;margin-bottom:6px;font-size:15px;color:var(--pf-ink)}
+.pf-empty p{margin:0;font-size:12.5px;line-height:1.9}
+.pf-empty a,.pf-note-box a{color:var(--pf-gold);text-decoration:underline}
+.pf-note-box{line-height:1.9}
+.pf-status{margin:0;font-size:11px;color:var(--pf-muted)}
+@media (max-width:640px){
+  .pf-page{padding-top:10px}
+  .pf-cards.pf-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pf-hero .pf-actions{grid-template-columns:1fr 1fr}
+  .pf-page table.pf-table{min-width:640px}
+  .pf-page .pf-act-col{display:none}
+  .pf-page .pf-act-m{display:flex;gap:6px;margin-top:8px}
+  html body .pf-page .pf-act-m .pf-mini{margin:0;padding:6px 14px}
+  .pf-page .pf-table td:first-child{position:sticky;right:0;z-index:1;background:var(--e7-tile)}
+}
+
+/* ---------- نافذة الشراء والبيع ---------- */
+.pf-modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px;background:rgba(6,9,13,.62);backdrop-filter:blur(2px)}
+.pf-dialog{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:16px 18px 14px;border:1px solid var(--pf-line);border-radius:var(--e7-r,16px);background:var(--pf-bg);color:var(--pf-ink);box-shadow:0 24px 60px -20px rgba(0,0,0,.7);font-size:13px;text-align:right}
+.pf-dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.pf-dlg-head h3{margin:0;font-size:16px;line-height:1.5}
+.pf-dlg-head h3 small{margin-inline-start:6px;padding:2px 8px;border-radius:999px;background:var(--pf-gold-soft);color:var(--pf-gold);font-size:11px;font-weight:800}
+.pf-x{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid var(--pf-line);border-radius:10px;background:var(--e7-tile);color:var(--pf-muted);font-size:20px;line-height:1;cursor:pointer}
+.pf-x:hover{color:var(--pf-ink)}
+.pf-dlg-body{display:grid;gap:12px}
+.pf-tabs,.pf-mode{display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:3px;border:1px solid var(--pf-line);background:var(--e7-tile)}
+.pf-tabs button,.pf-mode button{min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--pf-muted);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.pf-tabs button:disabled{opacity:.4;cursor:not-allowed}
+.pf-tabs button[data-side="buy"][aria-pressed="true"]{background:color-mix(in srgb,var(--cq-up) 18%,transparent);color:var(--cq-up)}
+.pf-tabs button[data-side="sell"][aria-pressed="true"]{background:color-mix(in srgb,var(--cq-down) 18%,transparent);color:var(--cq-down)}
+.pf-mode button[aria-pressed="true"]{background:var(--pf-gold-soft);color:var(--pf-gold)}
+.pf-prices{display:grid;gap:6px}
+.pf-price-opt{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--pf-line);border-radius:10px;background:var(--e7-tile);cursor:pointer}
+.pf-price-opt:has(input:checked){border-color:color-mix(in srgb,var(--pf-gold) 60%,var(--pf-line));background:var(--pf-gold-soft)}
+.pf-price-opt input{margin:0;accent-color:var(--pf-gold)}
+.pf-price-opt span{font-weight:700}
+.pf-price-opt b{font-size:15px}
+.pf-price-opt small{color:var(--pf-muted);font-size:11px}
+.pf-field{display:grid;gap:6px;font-size:12px;font-weight:700;color:var(--pf-muted)}
+.pf-field input{width:100%;min-height:46px;padding:8px 14px;border:1px solid var(--pf-line);background:var(--e7-tile);color:var(--pf-ink);font:inherit;font-size:17px;font-weight:800;text-align:left;font-variant-numeric:tabular-nums}
+.pf-field input:focus{outline:0;border-color:var(--pf-gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--pf-gold) 18%,transparent)}
+.pf-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pf-quick button{min-height:32px;border:1px solid var(--pf-line);background:transparent;color:var(--pf-muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.pf-quick button:hover{color:var(--pf-ink);border-color:var(--pf-gold)}
+.pf-calc{display:grid;gap:7px;margin:0;padding:10px 12px;border-radius:10px;background:var(--e7-tile);border:1px solid var(--pf-line)}
+.pf-calc div{display:flex;justify-content:space-between;gap:10px}
+.pf-calc dt{color:var(--pf-muted)}
+.pf-calc dd{margin:0;font-weight:800}
+.pf-err{margin:0;color:var(--cq-down);font-size:12.5px;font-weight:700}
+.pf-confirm{min-height:48px;border:0;color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.pf-confirm.buy{background:#16a34a}.pf-confirm.sell{background:#dc2626}
+.pf-confirm:hover:not(:disabled){filter:brightness(1.08)}
+.pf-confirm:disabled{opacity:.4;cursor:not-allowed}
+.pf-note,.pf-hint{margin:0;font-size:11px;line-height:1.8;color:var(--pf-muted)}
+.pf-search{position:relative;margin-bottom:12px}
+.pf-search input{width:100%;min-height:44px;padding:8px 14px;border:1px solid var(--pf-line);background:var(--e7-tile);color:var(--pf-ink);font:inherit;font-size:16px}
+.pf-search input:focus{outline:0;border-color:var(--pf-gold)}
+.pf-search-list{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:2px;max-height:280px;overflow:auto}
+.pf-search-list li{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;cursor:pointer}
+.pf-search-list li[data-sym]:hover{background:var(--e7-tile-hover)}
+.pf-search-list small{color:var(--pf-muted)}
+.pf-done{display:grid;gap:8px;text-align:center;padding:8px 0}
+.pf-done b{font-size:18px}.pf-done.buy b{color:var(--cq-up)}.pf-done.sell b{color:var(--cq-down)}
+.pf-done p{margin:0;line-height:1.9}
+.pf-done-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.pf-done .pf-btn.primary{background:linear-gradient(135deg,#fbbf24,var(--pf-gold));border-color:transparent;color:var(--e7-on-gold,#15191f)}
+@media (max-width:560px){
+  .pf-modal{place-items:end stretch;padding:0}
+  .pf-dialog{width:100%;max-height:92dvh;border-radius:18px 18px 0 0;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
+}
+
+/* ---------- زرّا الشراء والبيع في شارت السهم ---------- */
+.cc-trade{display:inline-flex;align-items:center;gap:6px}
+.cc-trade-btn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border:1px solid transparent;border-radius:10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.cc-trade-btn.buy{color:var(--cq-up);background:color-mix(in srgb,var(--cq-up) 14%,transparent);border-color:color-mix(in srgb,var(--cq-up) 40%,transparent)}
+.cc-trade-btn.sell{color:var(--cq-down);background:color-mix(in srgb,var(--cq-down) 14%,transparent);border-color:color-mix(in srgb,var(--cq-down) 40%,transparent)}
+.cc-trade-btn:hover{filter:brightness(1.2)}
+.cc-trade-held{font-size:11px;color:var(--pf-muted);white-space:nowrap}
+@media (max-width:760px){.cc-trade-btn{min-height:36px;padding:6px 14px}.cc-trade-held{display:none}}
+/* بطاقة السهم في صفحات الشركات (company-quote.js) */
+.cq-head .cq-trade{margin-inline-start:auto}

@@ -52,14 +52,16 @@ export default {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'طلب غير صالح.' }, 400, cors); }
     // النطاق: السوق كامل، أو قطاع (slug)، أو شركة (رمز من 4 أرقام). body.symbol للتوافق مع النسخة الأولى.
-    const scope = ['market', 'sector', 'company'].includes(body.scope) ? body.scope : 'company';
+    const scope = ['market', 'sector', 'company', 'portfolio'].includes(body.scope) ? body.scope : 'company';
     const id = String(body.id ?? body.symbol ?? '');
     const question = String(body.question || '').trim();
     if (scope === 'company' && !/^\d{4}$/.test(id)) return json({ error: 'رمز الشركة غير صالح.' }, 400, cors);
     if (scope === 'sector' && !/^[a-z-]{2,40}$/.test(id)) return json({ error: 'القطاع غير صالح.' }, 400, cors);
-    const extra = (Array.isArray(body.extra) ? body.extra : []).map(String).filter(x => /^\d{4}$/.test(x) && x !== id).slice(0, 3);
+    // «محفظتي»: نص المحفظة الافتراضية يأتي من متصفح السائل (محدود الطول)، مع ملفات أكبر مراكزها (حتى 5) وملفات ما ذكره (حتى 3).
+    const portfolio = typeof body.portfolio === 'string' ? body.portfolio.slice(0, 6000) : '';
+    const extra = (Array.isArray(body.extra) ? body.extra : []).map(String).filter(x => /^\d{4}$/.test(x) && x !== id).slice(0, scope === 'portfolio' ? 8 : 3);
     // المرحلة الثانية لأسئلة الترشيح: ملفات المرشحين الكاملة (حتى 8) بدل جدول السوق أو القطاع.
-    const deep = scope === 'company' ? [] : [...new Set((Array.isArray(body.deep) ? body.deep : []).map(String).filter(x => /^\d{4}$/.test(x)))].slice(0, 8);
+    const deep = scope === 'company' || scope === 'portfolio' ? [] : [...new Set((Array.isArray(body.deep) ? body.deep : []).map(String).filter(x => /^\d{4}$/.test(x)))].slice(0, 8);
     if (!question || question.length > 500) return json({ error: 'السؤال فارغ أو أطول من 500 حرف.' }, 400, cors);
     const models = (env.MODELS || DEFAULT_MODELS).split(',').map(s => s.trim());
     const model = models.includes(body.model) ? body.model : models[0];
@@ -70,19 +72,24 @@ export default {
 
     const site = (env.SITE_URL || 'https://portalnode.github.io/saudi-sectors/').replace(/\/?$/, '/');
     const load = async name => { const r = await fetch(`${site}ai/${name}.json`, { cf: { cacheTtl: 600, cacheEverything: true } }); return r.ok ? r.json() : null; };
-    const pack = await load(scope === 'market' ? 'market' : scope === 'sector' ? `sector-${id}` : id);
+    const pack = await load(scope === 'portfolio' ? 'market' : scope === 'market' ? 'market' : scope === 'sector' ? `sector-${id}` : id);
     if (!pack) return json({ error: 'لا توجد بيانات لهذا الاختيار.' }, 404, cors);
-    const LABEL = { market: 'جدول السوق كاملًا', sector: 'جدول القطاع', company: 'ملف الشركة' };
+    const LABEL = { market: 'جدول السوق كاملًا', sector: 'جدول القطاع', company: 'ملف الشركة', portfolio: 'محفظة السائل الافتراضية وملخص السوق' };
     let system = pack.system || SYSTEM, data;
     if (deep.length) {
       const picks = (await Promise.all(deep.map(load))).filter(Boolean);
       if (!picks.length) return json({ error: 'لا توجد بيانات للشركات المرشحة.' }, 404, cors);
       system += `\n\n${pack.deep || ''}`;
       data = `(ملخص ${LABEL[scope]} وملفات المرشحين الكاملة)\n${pack.digest || ''}${picks.map(p => `\n\n--- ملف شركة مرشحة: ${p.name} (${p.symbol}) | القطاع: ${p.sector} ---\n${p.text}`).join('')}`;
+    } else if (scope === 'portfolio') {
+      if (!portfolio) return json({ error: 'لم تصل بيانات المحفظة.' }, 400, cors);
+      const extras = (await Promise.all(extra.map(load))).filter(Boolean);
+      system += `\n\n${pack.portfolio || ''}`;
+      data = `(${LABEL.portfolio})\n${portfolio}\n\nملخص السوق (رؤوس القطاعات ومؤشر تاسي):\n${pack.digest || ''}${extras.map(p => `\n\n--- ملف شركة في محفظة السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join('')}`;
     } else {
       const extras = (await Promise.all(extra.map(load))).filter(Boolean);
       if (scope !== 'company' && pack.pick) system += `\n\n${pack.pick}`;
-      data = `(${LABEL[scope]})\n${pack.text}${extras.map(p => `\n\n--- ملف شركة ذكرها السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join('')}`;
+      data = `(${LABEL[scope]})\n${pack.text}${portfolio ? `\n\n--- ${portfolio}` : ''}${extras.map(p => `\n\n--- ملف شركة ذكرها السائل: ${p.name} (${p.symbol}) ---\n${p.text}`).join('')}`;
     }
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';

@@ -207,6 +207,47 @@ def tool_market(args):
     }
 
 
+def tool_portfolio(args):
+    """Values the virtual portfolio the site keeps in the visitor's browser (portfolio.html → «نسخ المحفظة»)."""
+    raw = args.get("portfolio")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {"error": "نص المحفظة ليس JSON صالحًا. انسخه من زر «نسخ المحفظة» في صفحة المحفظة."}
+    if not isinstance(raw, dict):
+        return {"error": "أرسل المحفظة كما نسختها من صفحة المحفظة: {start, cash, positions: [{symbol, qty, avgCost}]}"}
+    d = fetch("data.json") or {}
+    by_symbol = {str(st["symbol"]): (sec["name"], st) for sec in d.get("sectors", []) for st in sec["stocks"]}
+    start = float(raw.get("start") or 20000)
+    cash = float(raw.get("cash") or 0)
+    rows = []
+    for p in raw.get("positions") or []:
+        sym = str(p.get("symbol", ""))
+        qty, avg = float(p.get("qty") or 0), float(p.get("avgCost") or 0)
+        if not sym or qty <= 0:
+            continue
+        sector, st = by_symbol.get(sym, ("", {}))
+        price = st.get("price") if isinstance(st.get("price"), (int, float)) and st.get("price") > 0 else None
+        value = round((price if price is not None else avg) * qty, 2)
+        cost = round(avg * qty, 2)
+        rows.append({"symbol": sym, "name": st.get("name") or p.get("name") or sym, "sector": sector, "qty": qty, "avgCost": avg,
+                     "price": price, "priceDate": st.get("priceDate"), "value": value, "pnl": round(value - cost, 2),
+                     "pnlPct": round((value / cost - 1) * 100, 2) if cost else None,
+                     "pe": st.get("pe"), "dividendYield": st.get("dividendYield"), "day": st.get("day")})
+    stocks_value = round(sum(r["value"] for r in rows), 2)
+    total = round(cash + stocks_value, 2)
+    sectors = {}
+    for r in rows:
+        r["weight"] = round(r["value"] / total * 100, 2) if total else 0
+        sectors[r["sector"] or "غير معروف"] = round(sectors.get(r["sector"] or "غير معروف", 0) + r["weight"], 2)
+    rows.sort(key=lambda r: -r["value"])
+    return {"asOf": d.get("asOf"), "start": start, "cash": cash, "stocksValue": stocks_value, "total": total,
+            "pnl": round(total - start, 2), "pnlPct": round((total / start - 1) * 100, 2) if start else None,
+            "cashWeight": round(cash / total * 100, 2) if total else 100, "sectors": sectors, "positions": rows,
+            "note": "محفظة افتراضية تجريبية من متصفح المستخدم، بأسعار الموقع (آخر إغلاق أو السعر المتأخر)، بلا عمولات."}
+
+
 TOOLS = {
     "search_companies": (tool_search, "ابحث عن شركة بالاسم أو الرمز أو القطاع في موقع قطاعات السوق السعودي. Search companies by name, symbol or sector.",
                          {"query": {"type": "string", "description": "اسم الشركة أو رمزها أو اسم القطاع"}}, ["query"]),
@@ -217,6 +258,8 @@ TOOLS = {
     "get_sector": (tool_sector, "قائمة شركات قطاع مع السعر والأداء والقيمة السوقية والمكرر والعائد.",
                    {"sector": {"type": "string", "description": "اسم القطاع مثل البنوك أو الاسمنت"}}, ["sector"]),
     "market_overview": (tool_market, "ملخص السوق: مؤشر تاسي، القطاعات، أكثر الأسهم ارتفاعاً وانخفاضاً اليوم.", {}, []),
+    "value_portfolio": (tool_portfolio, "تقييم المحفظة الافتراضية للمستخدم (رأس مال 20,000 ريال، محفوظة في متصفحه) بأسعار الموقع الحالية: القيمة والعائد والربح أو الخسارة والوزن لكل مركز والتوزيع القطاعي. المحفظة لا تُحفظ في خادم، فاطلب من المستخدم نسخها من زر «نسخ المحفظة» في portfolio.html.",
+                        {"portfolio": {"type": "string", "description": "JSON المحفظة كما نسخه المستخدم: {start, cash, positions: [{symbol, name, qty, avgCost}]}"}}, ["portfolio"]),
 }
 
 
