@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sinceListing, cagr } from './build-since-listing.mjs';
-import { buildAnchor, tvVolumes } from './fetch-listing-history.mjs';
+import { buildAnchor, tvVolumes, tvCandles } from './fetch-listing-history.mjs';
 
 const ours = (d, c, div = []) => ({ d, c, div });
 
@@ -156,4 +156,24 @@ test('volumes: a history on another basis gets TradingView\'s volume rescaled', 
   // Our prices are twice TradingView's: half as many shares.
   const r = tvVolumes([{ d: 'a', c: 5, v: 1000 }, { d: 'b', c: 6, v: 3000 }], { d: ['a', 'b', 'c'], c: [10, 12, 13], v: [1, 1, 7] });
   assert.deepEqual(r.v, [500, 1500, 7]);
+});
+
+test('candles: TradingView\'s open/high/low replace ours and stay with the official close', () => {
+  // 2082: ours had the high and low 0.8% under the close's basis; the second session was estimated.
+  const ours = { d: ['a', 'b', 'c'], o: [182.56, 199.9, 10], h: [200.22, 199.9, 11], l: [181.17, 187, 9], c: [199.9, 187.1, 190], v: [5, 0, 7], est: ['b'] };
+  const splits = [{ d: 'a', o: 184, h: 201.8, l: 182.6, c: 199.9, v: 5 }, { d: 'b', o: 185, h: 188, l: 181.5, c: 187.1, v: 900 }];
+  const r = tvCandles(splits, ours);
+  assert.deepEqual([r.o, r.h, r.l, r.v], [[184, 185, 10], [201.8, 188, 11], [182.6, 181.5, 9], [5, 900, 7]]);
+  assert.deepEqual(r.est, []);
+  assert.equal(r.changed, 2);
+});
+
+test('candles: another basis is rescaled; a session off its neighbours or with a bad print keeps ours', () => {
+  const d = ['a', 'b', 'c', 'd', 'e'], of = x => d.map(() => x);
+  const ours = { d, o: of(20), h: of(21), l: of(19), c: of(20), v: of(1), est: ['d'] };
+  const splits = d.map(x => ({ d: x, o: 10.1, h: 10.4, l: 9.9, c: 10, v: 2 }));
+  splits[3].c = 14; splits[4].h = 16;
+  const r = tvCandles(splits, ours);
+  assert.deepEqual(r.h, [20.8, 20.8, 20.8, 21, 21]);
+  assert.deepEqual(r.est, ['d']);
 });

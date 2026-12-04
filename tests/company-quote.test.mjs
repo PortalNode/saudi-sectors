@@ -287,3 +287,14 @@ test('parallel channel tool, the ⋯ menu of the floating bar, and keyboard clon
   assert.match(chart, /hideOn\?\.includes\(state\.interval\)/, 'drawings can be hidden on chosen intervals');
   for (const icon of ['more', 'layers', 'clone', 'hideEye']) assert.match(chart, new RegExp(`\\n    ${icon}: icon\\(`), `icon ${icon}`);
 });
+
+test('the chart opens on traded prices; only a choice saved since then turns ADJ on', () => {
+  const adjOf = saved => {
+    const ctx = { ...context, window: {}, localStorage: { getItem: key => key === 'cc-settings' && saved ? JSON.stringify(saved) : null, setItem() {} } };
+    vm.runInNewContext(read('company-chart.js').replace('window.CompanyChart = {', 'window.CompanyChart = { testState: state,'), ctx);
+    return ctx.window.CompanyChart.testState.adj;
+  };
+  assert.equal(adjOf(null), false);
+  assert.equal(adjOf({ adj: true }), false, 'the old automatic setting is dropped');
+  assert.equal(adjOf({ adj: true, adjV: 2 }), true);
+});
