@@ -1,6 +1,6 @@
 {
  "note": "Since-listing anchors from TradingView daily history (scripts/fetch-listing-history.mjs). base = first session on/after listing; join = first session shared with dist/ohlc; anchor = latest shared session; preDiv = dividends reinvested base→join (1 and divFrom = join when the TradingView record there fails the price check). c = close adjusted for capital actions, ca = also adjusted for cash dividends; only ratios between them are used.",
- "fetchedAt": "2026-12-04T23:42:54.249Z",
+ "fetchedAt": "2026-12-04T23:45:31.111Z",
  "source": "TradingView",
  "symbols": {
   "1010": {
@@ -7618,7 +7618,5 @@
   }
  },
  "failed": [],
- "unchecked": [
-  "1325 (TradingView +1400% vs the official closes over 1283 sessions)"
- ]
+ "unchecked": []
 }
