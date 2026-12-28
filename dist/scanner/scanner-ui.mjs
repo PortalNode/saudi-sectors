@@ -54,6 +54,10 @@ function sinceCell(s) {
   const text = sc.capped ? `أكثر من ${sessionsText(n || sc.sessions)}` : sc.sessions === 1 ? 'اليوم' : sessionsText(sc.sessions);
   return `<span class="sc-age ${cls}">${esc(sc.capped ? 'قديمة' : AGE_LABEL[cls])}</span> <bdi class="num">${esc(sc.date)}</bdi><small class="sc-dim">${esc(sc.capped ? text : sc.sessions === 1 ? 'ظهرت اليوم' : `منذ ${text}`)}</small>`;
 }
+function financialLink(sector,symbol,name) {
+  const page = window.CompanyChart?.calc.SECTOR_PAGES[sector];
+  return page ? `<a class="sc-open co-sc-results" href="${page}?symbol=${encodeURIComponent(symbol)}" aria-label="النتائج المالية · ${esc(name)}">النتائج</a>` : '';
+}
 function tableRows(list) {
   return list.map(s => {
     const watched = !!watch[s.symbol];
@@ -67,7 +71,7 @@ function tableRows(list) {
       <td><span class="sc-pos ${esc(s.levelPos)}">${esc(LEVEL_POS_LABEL[s.levelPos] || '—')}</span></td>
       <td>${s.dividendYield == null ? '<span class="sc-dim">—</span>' : `<bdi class="num${s.dividendOk ? ' up' : ''}">${fmtNum(s.dividendYield, 2)}%</bdi>`}${s.dividendOk ? ' <span class="sc-tag" title="توزيعات أعلى من 2.5%">+2.5%</span>' : ''}</td>
       <td><bdi class="num">${fmtValue(s.tradedValue)}</bdi><small class="sc-dim">متوسط ${fmtValue(s.avgVal20)}</small></td>
-      <td><button type="button" class="sc-open" data-open-btn>التفاصيل</button></td></tr>`;
+      <td><button type="button" class="sc-open" data-open-btn>التفاصيل</button>${financialLink(s.sector,s.symbol,s.name)}</td></tr>`;
   }).join('');
 }
 
@@ -152,7 +156,7 @@ function renderWatch() {
     return `<tr data-open-watch="${esc(sym)}"><td class="sc-sticky"><button type="button" class="fav-toggle on" data-watch="${esc(sym)}" aria-pressed="true" aria-label="إزالة ${esc(s.name)} من المراقبة">★</button><span class="symbol-badge">${esc(sym)}</span> <span class="sc-name">${esc(s.name)}</span></td>
       <td>${esc(s.sector)}</td><td><bdi class="num price">${fmtPrice(s.price)}</bdi></td>
       <td><span class="sc-score s${s.score}"><bdi class="num" dir="ltr">${s.score}/6</bdi></span>${saved.score != null ? `<small>عند الحفظ: <bdi class="num" dir="ltr">${saved.score}/6</bdi></small>` : ''}</td>
-      <td>${change}</td><td><button type="button" class="sc-open" data-open-watch-btn>التفاصيل</button></td></tr>`;
+      <td>${change}</td><td><button type="button" class="sc-open" data-open-watch-btn>التفاصيل</button>${financialLink(s.sector,sym,s.name)}</td></tr>`;
   }).join('');
   box.innerHTML = `<div class="sc-banner" role="note">قائمة مراقبة شخصية تُحفظ في هذا المتصفح فقط. تُقارن مفاتيح كل سهم الآن بما كانت عليه وقت الحفظ، وتتحدث بعد كل تحديث أسعار.</div>
     ${missingFavs.length ? `<p><button type="button" class="sc-btn" data-import-favs>أضف أسهم المفضلة (${missingFavs.length}) إلى المراقبة</button></p>` : ''}
@@ -196,7 +200,7 @@ export async function init(api) {
   scanner.addEventListener('submit', e => e.preventDefault());
   document.addEventListener('click', e => {
     const t = e.target;
-    if (!(t instanceof Element)) return;
+    if (!(t instanceof Element) || t.closest('.co-sc-results')) return;
     const w = t.closest('[data-watch]'); if (w) { e.stopPropagation(); toggle(w.dataset.watch); return; }
     if (t.closest('[data-reset]')) { filters = { ...DEFAULT_FILTERS }; sortKey = 'score'; writeFilters(); renderScanner(); return; }
     if (t.closest('[data-lower-score]')) { filters.minScore = 4; writeFilters(); renderScanner(); return; }

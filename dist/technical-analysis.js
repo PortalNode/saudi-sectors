@@ -5,7 +5,7 @@
 (() => {
   const DEFAULT_SYMBOL = '2222';
   const INDEX = { symbol: 'TASI', name: 'مؤشر السوق السعودي' }; // شموعه في ohlc/TASI.json وشعاره في logos/TASI.svg
-  const SCANNER_MODULE = './scanner/scanner-ui.mjs?v=sc-20261120c';
+  const SCANNER_MODULE = './scanner/scanner-ui.mjs?v=sc-20261120c-jump1';
   const TABS = ['chart', 'scanner', 'watch'];
   const status = document.getElementById('ta-status');
   const panel = document.getElementById('ta-chart');
@@ -61,13 +61,13 @@
     if (name === 'chart' && mount && !mounted) mountChart(params.get('symbol'));
   }
 
-  const api = { ready, dataReady: dataReady.catch(() => null), mountChart, setTab, current: () => mounted, chartPanel: panel };
+  const api = { ready, dataReady: dataReady.catch(() => null), mountChart, setTab, current: () => panel.querySelector('.cc-head-sym')?.textContent.trim() || mounted, chartPanel: panel };
   window.TA = api;
 
   function start() {
     for (const b of document.querySelectorAll('[data-tab-button]')) b.addEventListener('click', () => setTab(b.dataset.tabButton));
     const hash = location.hash.slice(1);
-    const initial = TABS.includes(hash) && !params.has('symbol') ? hash : 'chart';
+    const initial = TABS.includes(hash) ? hash : 'chart';
     setTab(initial, { remember: false });
     // الماسح وحدة منفصلة: إن تعذر تحميلها يبقى الشارت يعمل كما كان
     import(SCANNER_MODULE).then(m => m.init(api, initial)).catch(error => {

@@ -17,6 +17,7 @@
     ['realestate', 'العقارات'], ['reits', 'الصناديق العقارية المتداولة'], ['retail', 'تجارة و تجزئة'],
     ['sports', 'المراكز الرياضية'], ['telecom', 'الاتصالات'], ['transport', 'النقل'], ['utilities', 'المرافق والطاقة']
   ];
+  window.SaudiSectorPages = Object.freeze(Object.fromEntries(SECTOR_PAGES.map(([page,name])=>[name,page+'.html'])));
   const currentPage = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
   const siteName = document.querySelector('.site-bar .site-name');
   // «البيانات المالية» in the top bar opens the last results page viewed (Banks the first time).
