@@ -25,7 +25,7 @@
     line: '<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l6.5-6.5 4.5 3.5L24 7.5"/></svg>'
   };
   const BASIC = [['d', 'يوم'], ['w', 'أسبوع'], ['m', 'شهر']];
-  const SHORT = [['1m','دقيقة'],['5m','٥ دقائق'],['15m','١٥ دقيقة'],['1h','ساعة'],['4h','٤ ساعات']];
+  const SHORT = [['1m','دقيقة'],['5m','\u2067\u20665\u2069 دقائق\u2069'],['15m','\u2067\u206615\u2069 دقيقة\u2069'],['1h','ساعة'],['4h','\u2067\u20664\u2069 ساعات\u2069']];
   const LONG = [['q','ربع سنوي'],['half','نصف سنوي'],['y','سنوي']];
   const INTERVALS = [...BASIC,...SHORT,...LONG];
   const MONTH_SPAN = {m:1,q:3,half:6,y:12};
