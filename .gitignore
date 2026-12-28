@@ -3,3 +3,5 @@
 dist/ai/
 worker/.wrangler/
 worker/node_modules/
+
+.wrangler/

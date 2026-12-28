@@ -426,3 +426,19 @@ html.cc-lock,html.cc-lock body{overflow:hidden}
 .cc-chk{display:grid;place-items:center;width:18px;height:18px;border:1.5px solid var(--pf-muted);border-radius:4px;font-style:normal}
 .cc-mi[aria-pressed="true"] .cc-chk{border-color:var(--pf-gold);background:var(--pf-gold)}
 .cc-mi[aria-pressed="true"] .cc-chk::after{content:"✓";color:var(--pf-bg);font-size:12px;font-weight:800;line-height:1}
+
+/* Extra resolutions share the current theme and leave the three original buttons in place. */
+.cc-resolution{font:inherit;font-size:12px;font-weight:700;color:var(--pf-muted);background:var(--pf-bg);border:1px solid var(--pf-line);border-radius:5px;padding:4px;max-width:105px;cursor:pointer}
+.cc-resolution.active{color:var(--pf-gold);background:var(--pf-gold-soft)}
+.cc-resolution option,.cc-resolution optgroup{background:var(--pf-bg);color:var(--pf-ink)}
+.cc-head{flex-wrap:wrap}
+.cc-feed{margin-inline-start:auto;display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--pf-muted)}
+.cc-feed .cc-count{color:var(--pf-gold)}
+.cc-feed[data-stale] .cc-status{color:var(--pf-gold)}
+.cc-feed .cc-count:empty{display:none}
+.cc-more [data-msub="vis"] + .cc-msub{max-height:260px;overflow-y:auto}
+@media(max-width:680px){
+ .cc-feed{flex-basis:100%;justify-content:space-between;font-size:10.5px}
+ .cc-resolution{max-width:96px;min-height:34px}
+ .cq-chart-panel .cc-groups>.cq-range:has(.cc-resolution){flex-wrap:wrap}
+}

@@ -173,8 +173,8 @@ test('every results page loads the stock card and its chart, with the library ke
     assert.match(html, /company-profile\.js\?v=[^"]+" defer><\/script>\s*<script src="company-chart\.js\?v=chart-20261117D[^"]*" defer><\/script>\s*<script src="company-quote\.js\?v=wide-chart-20261117[^"]*" defer><\/script>/, page);
   }
   const chart = read('company-chart.js');
-  assert.match(chart, /const LIB = 'vendor\/lightweight-charts-5\.2\.1\.js'/);
-  assert.match(read('vendor/lightweight-charts-5.2.1.js').slice(0, 300), /Lightweight Charts™ v5\.2\.1[\s\S]*Apache License 2\.0/);
+  assert.match(chart, /const LIB = 'vendor\/lightweight-charts-5\.4\.0\.js'/);
+  assert.match(read('vendor/lightweight-charts-5.4.0.js').slice(0, 300), /Lightweight Charts™ v5\.4\.0[\s\S]*Apache License 2\.0/);
   assert.match(read('vendor/lightweight-charts-LICENSE.txt'), /Apache License/);
   const quote = read('company-quote.js');
   assert.match(quote, /recurring \?\? reported \?\? num\(stock\.eps\)/, 'same EPS rule as the home page');
