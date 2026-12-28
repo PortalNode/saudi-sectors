@@ -29,9 +29,10 @@
   const LONG = [['q','ربع سنوي'],['half','نصف سنوي'],['y','سنوي']];
   const INTERVALS = [...BASIC,...SHORT,...LONG];
   const MONTH_SPAN = {m:1,q:3,half:6,y:12};
+  const MINUTE_RANGES = [['focus','مقرّب',null],['day','يوم',1],['5d','٥ أيام',5],['all','الكل',null]];
   const SHORT_RANGES = [['day','يوم',1],['5d','٥ أيام',5],['all','الكل',null]];
   const RANGES = [['3m', '3 أشهر', 3], ['6m', '6 أشهر', 6], ['1y', 'سنة', 12], ['3y', '3 سنوات', 36], ['5y', '5 سنوات', 60], ['all', 'الكل', null]];
-  const DEFAULT_RANGE = { d: '1y', w: '3y', m: '5y', q:'all', half:'all', y:'all', '1m':'day', '5m':'5d', '15m':'5d', '1h':'all', '4h':'all' };
+  const DEFAULT_RANGE = { d: '1y', w: '3y', m: '5y', q:'all', half:'all', y:'all', '1m':'focus', '5m':'5d', '15m':'5d', '1h':'all', '4h':'all' };
   // المؤشرات: على الشارت نفسه (overlay) أو في لوحة تحته (pane)
   const INDICATORS = [
     { id: 'sma20', label: 'متوسط 20', title: 'متوسط متحرك بسيط 20', kind: 'overlay', color: '#3987e5' },
@@ -431,6 +432,31 @@
   const side = (attrs, svgIcon, tip, pressed) => `<button type="button" ${attrs} aria-label="${tip}" data-tip="${tip}"${pressed == null ? '' : ` aria-pressed="${pressed}"`}>${svgIcon}</button>`;
   const chip = (attr, id, label, on, title = '') => `<button type="button" data-${attr}="${id}" aria-pressed="${on}"${title ? ` title="${title}"` : ''}>${label}</button>`;
 
+  // Keep single-tick wicks legible even when hundreds of minutes trade in a narrow band.
+  // This padding is display-only. Use observed price differences, never a guessed exchange tick.
+  function minuteSpan(bars) {
+    const levels = new Set();
+    for (const b of bars.slice(-301)) {
+      for (const price of [b.open,b.high,b.low,b.close]) levels.add(Math.round(price*100));
+    }
+    const prices = [...levels].sort((a,b)=>a-b);
+    let gap = Infinity;
+    for (let i=1; i<prices.length; i++) gap = Math.min(gap,prices[i]-prices[i-1]);
+    const price = bars.at(-1)?.close || 0;
+    if (!Number.isFinite(gap)) return price * 0.006;
+    return Math.min(price*0.025, 12*gap/100);
+  }
+  function minuteScale(info, span) {
+    const range = info?.priceRange;
+    if (!range || range.maxValue-range.minValue >= span) return info;
+    const center = (range.minValue+range.maxValue)/2;
+    return {...info,priceRange:{minValue:center-span/2,maxValue:center+span/2}};
+  }
+  function minuteWindow(length, width) {
+    const count = Math.min(length,Math.max(24,Math.floor(width/8)));
+    return {from:length-count-0.5, to:length-0.5+Math.max(3,Math.round(count*0.075))};
+  }
+
   // شموع الأسهم التي فُتحت من بحث الشارت (الملفات تتغير يوميًا، فلا تُؤخذ من ذاكرة المتصفح)
   // لكل سهم ملفان: ohlc/<الرمز>.json للجلسات الأخيرة (يتحدث يوميًا)، وohlc/history/<الرمز>.json لما قبلها منذ 2010
   function joinCandles(recent, history) {
@@ -472,9 +498,10 @@
     let pendingBar = null, disposed = false, sequence = 0, controller, pollTimer, officialTimer, heartbeat;
     const snapshots = new Map();
     const intra = () => !!feed.steps[state.interval];
-    const rangeButtons = () => (intra() ? SHORT_RANGES : RANGES).map(([id,t]) => chip('crange',id,t,id === state.range)).join('');
+    const rangeButtons = () => (state.interval === '1m' ? MINUTE_RANGES : intra() ? SHORT_RANGES : RANGES).map(([id,t]) => chip('crange',id,t,id === state.range)).join('');
     const options = list => list.map(([id,t]) => `<option value="${id}">${t}</option>`).join('');
-    const preferred = state.interval;
+    const requested = panel.id === 'ta-chart' && !current ? new URLSearchParams(location.search).get('tf') : null;
+    const preferred = requested === '1m' ? requested : state.interval;
     // Keep a valid daily chart visible while the first intraday series loads.
     if (intra()) { state.interval = 'd'; state.range = DEFAULT_RANGE.d; }
 
@@ -1227,10 +1254,21 @@
         localization: { priceFormatter: p => f2.format(p), timeFormatter: t => crosshairDate(t, state.interval) }
       });
       const { up, down } = colors;
+      const minute = state.interval === '1m';
+      const minimumSpan = minute ? minuteSpan(data) : 0;
+      const minuteOptions = minute ? {
+        wickUpColor: colors.muted, wickDownColor: colors.muted,
+        autoscaleInfoProvider: original => minuteScale(original(),minimumSpan)
+      } : {};
       main = state.type === 'candles'
-        ? chart.addSeries(LWC.CandlestickSeries, { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineColor: colors.muted })
+        ? chart.addSeries(LWC.CandlestickSeries, { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineColor: colors.muted, ...minuteOptions })
         : chart.addSeries(LWC.AreaSeries, { lineColor: colors.gold, topColor: colors.gold + '55', bottomColor: colors.gold + '00', lineWidth: 2, priceLineColor: colors.muted });
-      bind(main, ({time,open,high,low,close}) => state.type === 'candles' ? {time,open,high,low,close} : {time,value:close});
+      bind(main, ({time,open,high,low,close}) => {
+        if (state.type !== 'candles') return {time,value:close};
+        const bar = {time,open,high,low,close};
+        if (minute && open === close) Object.assign(bar,{color:colors.ink,borderColor:colors.ink});
+        return bar;
+      });
       indLines = []; selPrims = [];
       if (shownInd('vol')) {
         const s = indCfg.vol, upC = plotColor('vol', 'up'), downC = plotColor('vol', 'down');
@@ -1343,6 +1381,11 @@
     // العرض الافتراضي لمدة العرض المختارة، مع مساحة فارغة بعد آخر شمعة (نحو 8% من العرض) للرسم في المستقبل كما في TradingView
     function fitRange() {
       if (!chart || !data.length) return;
+      if (state.interval === '1m' && state.range === 'focus') {
+        const axis = chart.timeScale();
+        axis.setVisibleLogicalRange(minuteWindow(data.length,axis.width() || box.clientWidth));
+        return;
+      }
       const months = RANGES.find(r => r[0] === state.range)?.[2];
       const days = SHORT_RANGES.find(r => r[0] === state.range)?.[2];
       const from = intra() && days ? feed.start([...new Set(data.map(b => feed.day(b.time)))].at(-days) || feed.day(data[0].time))
@@ -1985,6 +2028,7 @@
       const bar = panel.querySelector('.cc-favbar'); if (!bar) return;
       bar.innerHTML = state.fav.map(tool => `<button type="button" data-tool="${tool}" aria-pressed="${state.tool === tool}" aria-label="${esc(TOOLS.find(([t]) => t === tool)?.[1])}" title="${esc(TOOLS.find(([t]) => t === tool)?.[1])}">${ICONS[tool]}</button>`).join('');
       bar.hidden = !state.favBar || !state.fav.length;
+      panel.querySelector('.cc-main').classList.toggle('cc-with-favorites', !bar.hidden);
     }
     function closeFlyout() {
       flyout.hidden = true; flyout.dataset.kind = '';
@@ -2160,5 +2204,5 @@
   }
 
   // الحسابات مكشوفة للاختبارات
-  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween } };
+  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { minuteSpan, minuteScale, minuteWindow, joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween } };
 })();

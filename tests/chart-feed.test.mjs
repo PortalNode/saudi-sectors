@@ -87,3 +87,28 @@ test('a one-minute outage never falls back to five-minute bars',async()=>{
   assert.equal(urls.length,2);
   assert.ok(urls.every(u=>u.includes('interval=1m')));
 });
+
+test('one-minute focus gives candles room on desktop and mobile without discarding data',()=>{
+  for (const width of [312,812,1600]) {
+    const range = calc.minuteWindow(1501,width);
+    assert.ok(range.from > 1200 && range.to > 1500);
+    assert.ok(width/(range.to-range.from) > 7);
+  }
+  assert.equal(calc.minuteWindow(12,810).from,-0.5);
+});
+
+test('minute scale pads a narrow market without editing OHLC or clipping wide changes',()=>{
+  const series = [{open:26.08, high:26.12,low:26.06,close:26.1,volume:100}];
+  const original = structuredClone(series);
+  const span = calc.minuteSpan(series);
+  assert.equal(span,0.24);
+  const info={priceRange:{minValue:26.06,maxValue:26.12},margins:{above:2,below:3}};
+  const padded=calc.minuteScale(info,span);
+  assert.ok(Math.abs(padded.priceRange.maxValue-padded.priceRange.minValue-span)<1e-6);
+  assert.equal(padded.margins,info.margins);
+  assert.equal(info.priceRange.minValue,26.06);
+  assert.equal(calc.minuteScale(null,span),null);
+  assert.equal(calc.minuteScale(info,0.04),info);
+  assert.deepEqual(series,original);
+  assert.ok(calc.minuteSpan([{open:101,high:101,low:101,close:101}])>0);
+});

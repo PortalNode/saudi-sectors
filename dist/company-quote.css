@@ -442,3 +442,9 @@ html.cc-lock,html.cc-lock body{overflow:hidden}
  .cc-resolution{max-width:96px;min-height:34px}
  .cq-chart-panel .cc-groups>.cq-range:has(.cc-resolution){flex-wrap:wrap}
 }
+
+/* Keep the optional floating favourites clear of the candle values. */
+.cc-main.cc-with-favorites{padding-top:54px}
+.cq-chart-panel .cc-favbar{max-width:calc(100% - 108px);overflow-x:auto;scrollbar-width:thin}
+.cq-chart-panel .cc-favbar button{flex-shrink:0}
+@media(max-width:680px){.cq-chart-panel .cc-favbar{max-width:calc(100% - 12px)}}
