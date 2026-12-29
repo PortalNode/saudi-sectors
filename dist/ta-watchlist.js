@@ -50,32 +50,53 @@
   const $ = id => box.querySelector(`#${id}`);
   const select = $('wl-sector'), list = $('wl-list'), indexBox = $('wl-index'), detail = $('wl-detail'), stats = $('wl-stats'), filter = $('wl-filter');
   const workspace = box.closest('.ta-workspace');
+  const stacked = window.matchMedia('(max-width: 860px)');
 
   /* ---------- إظهار القائمة وإخفاؤها ---------- */
-  // القائمة جزء من الشارت: زرها في شريط أدوات الشارت بجوار «ملء الشاشة»، ويعمل في الوضع العادي وفي ملء الشاشة،
-  // فيمكن تكبير الشارت وحده أو معه القائمة
-  let isOpen = store.get(OPEN_KEY, true) !== false;
+  // إخفاء القائمة لتوسيع الشارت مؤقت ولا يغيّر تفضيل العرض العادي.
+  const ICON_WIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4v16M22 4v16M5 12h14M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>';
+  let normalOpen = store.get(OPEN_KEY, true) !== false;
+  let isOpen = normalOpen;
+  const inFull = () => workspace.classList.contains('cc-full-host');
   const toolbarButton = () => TA.chartPanel.querySelector('[data-wl-btn]');
   function paintButton() {
     const b = toolbarButton(); if (!b) return;
-    b.setAttribute('aria-pressed', String(isOpen));
-    b.title = isOpen ? 'إخفاء قائمة المراقبة (W)' : 'إظهار قائمة المراقبة (W)';
+    const expand = inFull() && isOpen;
+    const label = inFull() ? (expand ? 'تكبير كامل' : 'إظهار القائمة') : 'قائمة المراقبة';
+    b.innerHTML = `${expand ? ICON_WIDE : ICON_LIST}<span>${label}</span>`;
+    b.setAttribute('aria-expanded', String(isOpen));
+    b.title = expand ? 'تكبير كامل وإخفاء قائمة المراقبة (W)' : isOpen ? 'إخفاء قائمة المراقبة (W)' : 'إظهار قائمة المراقبة (W)';
+  }
+  function renderVisibility() {
+    workspace.classList.toggle('wl-closed', !isOpen);
+    box.querySelector('[data-wl-toggle]')?.setAttribute('aria-expanded', String(isOpen));
+    paintButton();
+    window.dispatchEvent(new Event('resize'));
   }
   function setOpen(open) {
     isOpen = open;
-    workspace?.classList.toggle('wl-closed', !open);
-    box.querySelector('[data-wl-toggle]').setAttribute('aria-expanded', String(open));
-    paintButton();
-    store.set(OPEN_KEY, open);
-    window.dispatchEvent(new Event('resize')); // يعيد الشارت حساب عرضه
+    if (!inFull()) {
+      normalOpen = open;
+      store.set(OPEN_KEY, open);
+    }
+    renderVisibility();
+    if (inFull() && stacked.matches) workspace.scrollTop = open ? box.parentElement.offsetTop : 0;
   }
+  // راقب وضع الشارت نفسه ليعمل أيضًا عند الخروج بلوحة المفاتيح أو في متصفح لا يدعم ملء الشاشة.
+  let wasFull = inFull();
+  new MutationObserver(() => {
+    if (wasFull === inFull()) return;
+    wasFull = inFull();
+    isOpen = normalOpen;
+    renderVisibility();
+  }).observe(workspace, { attributes: true, attributeFilter: ['class'] });
   // الشارت يعيد بناء شريط أدواته مع كل سهم، فيُعاد إدراج الزر كلما اختفى
   function ensureButton() {
     if (toolbarButton()) return;
     const end = TA.chartPanel.querySelector('.cc-toolbar .cc-end'); if (!end) return;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'cc-full-btn cc-wl-btn'; b.dataset.wlBtn = '';
-    b.innerHTML = `${ICON_LIST}<span>قائمة المراقبة</span>`;
+    b.setAttribute('aria-controls', box.id);
     b.addEventListener('click', () => setOpen(!isOpen));
     end.insertBefore(b, end.querySelector('[data-full]'));
     paintButton();
@@ -224,7 +245,6 @@
     store.set(SORT_KEY, sort); render();
   });
   // على الجوال القائمة تحت الشارت، فبعد الاختيار يُمرَّر إلى الشارت ليرى المستخدم السهم الجديد
-  const stacked = window.matchMedia('(max-width: 860px)');
   indexBox.addEventListener('click', e => {
     if (!e.target.closest('[data-sym]')) return;
     open(index.symbol);
@@ -275,6 +295,6 @@
     box.innerHTML = '<p class="cq-empty">تعذّر تحميل قائمة المراقبة.</p>';
   });
 
-  if (!isOpen) setOpen(false);
+  if (!isOpen) renderVisibility();
   ensureButton();
 })();

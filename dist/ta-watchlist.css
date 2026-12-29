@@ -12,7 +12,12 @@
 
 /* زر القائمة في شريط أدوات الشارت (بجوار ملء الشاشة) */
 .cc-wl-btn svg{width:15px;height:15px}
-.cc-wl-btn[aria-pressed="true"]{color:var(--pf-gold);border-color:var(--pf-gold)}
+.cc-wl-btn[aria-expanded="true"]{color:var(--pf-gold);border-color:var(--pf-gold)}
+
+.cc-full-host .cc-end{flex-wrap:wrap;max-width:100%}
+.cc-full-host .cq-chart-panel .cc-wl-btn{color:var(--pf-gold);background:var(--wl-on);border:1px solid color-mix(in srgb,var(--pf-gold) 30%,transparent);border-radius:7px;min-height:30px;white-space:nowrap}
+.cc-full-host .cq-chart-panel .cc-wl-btn:hover{border-color:var(--pf-gold)}
+.cc-full-host .cc-wl-btn span{display:inline}
 
 /* ملء الشاشة: الشارت والقائمة معًا يملآن الشاشة، والقائمة تُخفى بزرها ليكبر الشارت وحده */
 .ta-workspace.cc-full-host{position:fixed;inset:0;z-index:1000;box-sizing:border-box;height:100vh;height:100dvh;margin:0;padding:8px;gap:8px;grid-template-rows:minmax(0,1fr);background:var(--pf-bg)}
@@ -101,11 +106,11 @@
 /* شاشات أضيق: القائمة تحت الشارت بارتفاع محدود */
 @media (max-width:1100px){.ta-workspace{grid-template-columns:260px minmax(0,1fr)}.wl-row{grid-template-columns:22px minmax(0,1fr) 60px 64px}.wl-cols{grid-template-columns:minmax(0,1fr) 60px 64px}.wl-logo{width:22px;height:22px}.wl-cols button:first-child{padding-inline-start:30px}}
 @media (max-width:860px){
-  .ta-workspace,.ta-workspace.wl-closed{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "wl"}
+  .ta-workspace:not(.wl-closed){grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "wl"}
   .ta-wl-slot{min-height:0}
   .ta-wl{position:static;max-height:620px}
   /* على الجوال في ملء الشاشة: الشارت يملأ الشاشة والقائمة تحته بالتمرير */
-  .ta-workspace.cc-full-host{overflow-y:auto;grid-template-rows:calc(100dvh - 16px) auto}
+  .ta-workspace.cc-full-host:not(.wl-closed){overflow-y:auto;grid-template-rows:calc(100dvh - 16px) max-content}
   .ta-workspace.cc-full-host .ta-wl{max-height:none}
   .wl-list{max-height:360px}
 }
