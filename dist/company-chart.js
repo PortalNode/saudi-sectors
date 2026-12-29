@@ -341,10 +341,14 @@
   // وأسابيع في الأسبوعي، وأشهر في الشهري. لا تُحسب العطل الرسمية المقبلة.
   const isTradingDay = d => d.getUTCDay() !== 5 && d.getUTCDay() !== 6;
   function addPeriods(iso, n, interval) {
+    if (!n) return iso;
     if (feed?.steps[interval]) return feed.advance(iso,n,feed.steps[interval]);
     const d = new Date(`${iso}T12:00:00Z`);
-    if (interval === 'w') d.setUTCDate(d.getUTCDate() + 7 * n);
-    else if (MONTH_SPAN[interval]) d.setUTCMonth(d.getUTCMonth() + n * MONTH_SPAN[interval], 1);
+    if (interval === 'w') d.setUTCDate(d.getUTCDate() - d.getUTCDay() + 7 * n);
+    else if (MONTH_SPAN[interval]) {
+      const span = MONTH_SPAN[interval];
+      d.setUTCMonth((Math.floor(d.getUTCMonth() / span) + n) * span, 1);
+    }
     else for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (isTradingDay(d)) left -= 1; }
     return d.toISOString().slice(0, 10);
   }
@@ -352,13 +356,22 @@
     if (feed?.steps[interval]) return feed.distance(fromIso,toIso,feed.steps[interval]);
     const from = new Date(`${fromIso}T12:00:00Z`), to = new Date(`${toIso}T12:00:00Z`);
     if (to <= from) return 0;
-    if (interval === 'w') return Math.round((to - from) / (7 * 864e5));
+    if (interval === 'w') return (Date.parse(weekStart(toIso)) - Date.parse(weekStart(fromIso))) / (7 * 864e5);
     if (MONTH_SPAN[interval]) {
       const span = MONTH_SPAN[interval];
       return (to.getUTCFullYear() - from.getUTCFullYear()) * (12/span) + Math.floor(to.getUTCMonth()/span) - Math.floor(from.getUTCMonth()/span);
     }
     let count = 0; for (const d = new Date(from); d < to;) { d.setUTCDate(d.getUTCDate() + 1); if (isTradingDay(d)) count += 1; }
     return count;
+  }
+  // نقاط زمنية فارغة لمحور الوقت فقط. لا تدخل في الشموع أو حساب المؤشرات.
+  function futurePeriods(last, interval, count) {
+    const points = [];
+    for (let time = last; points.length < count;) {
+      time = addPeriods(time, 1, interval);
+      points.push({ time });
+    }
+    return points;
   }
   const fromDate = (lastIso, months) => { const d = new Date(`${lastIso}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - months); return d.toISOString().slice(0, 10); };
 
@@ -586,15 +599,35 @@
     // تحرير الرسوم: الرسمة المحددة، والسحب الجاري، ونقطة المغناطيس تحت المؤشر قبل الضغطة الأولى
     let selected = -1, drag = null, hover = null;
 
+    // سلسلة مستقلة حتى تقبل سلسلة السعر تحديث آخر شمعة ثم وصول شمعة جديدة.
+    let calendar = null, slots = [], extendFrame = 0;
+    function fillCalendar(count) {
+      slots = futurePeriods(data.at(-1).time, state.interval, count);
+      calendar.setData(slots);
+    }
     function visibleChange() {
       const range = chart?.timeScale().getVisibleLogicalRange();
       if (!range) return;
+      // مدد التقويم على دفعات عند السحب أو التصغير، وخارج دورة رسم المكتبة.
+      const ahead = Math.ceil(range.to) - lastIndex();
+      const limit = MONTH_SPAN[state.interval] ? 4096 : 32768;
+      if (ahead > slots.length - 32 && !extendFrame && slots.length < limit) {
+        extendFrame = requestAnimationFrame(() => {
+          extendFrame = 0;
+          if (!disposed && chart) fillCalendar(Math.min(limit, Math.max(slots.length * 2, ahead + 256)));
+        });
+      }
       const inView = data.slice(Math.max(0, Math.ceil(range.from)), Math.min(data.length, Math.floor(range.to) + 1));
       if (inView.length < 2) { changeEl.textContent = ''; return; }
       const ch = (inView.at(-1).close / inView[0].close - 1) * 100, dir = ch > 0 ? 'up' : ch < 0 ? 'down' : 'flat';
       changeEl.innerHTML = `<span class="cq-${dir}"><bdi>${ch > 0 ? '+' : ''}${f2.format(ch)}%</bdi></span> من <bdi>${dot(inView[0].time)}</bdi> إلى <bdi>${dot(inView.at(-1).end ?? inView.at(-1).time)}</bdi>`;
     }
     function showLegend(time) {
+      if (time != null && time > data.at(-1).time) {
+        showIndValues(-1);
+        legend.innerHTML = '<b>\u2067فترة مستقبلية · \u2066' + dot(time) + '\u2069\u2069</b>';
+        return;
+      }
       const i = time == null ? data.length - 1 : data.findIndex(b => b.time === time);
       const b = data[i]; if (!b) return;
       const prev = data[i - 1], ch = prev ? (b.close / prev.close - 1) * 100 : null, dir = ch > 0 ? 'up' : ch < 0 ? 'down' : 'flat';
@@ -837,7 +870,10 @@
       const iso = intra() ? (typeof anchor === 'number' ? anchor : feed.start(anchor)) : feed.day(anchor);
       return iso > data[lastIndex()].time ? lastIndex() + periodsBetween(data[lastIndex()].time, iso, state.interval) : barIndex(iso);
     };
-    const timeAt = index => index <= lastIndex() ? data[Math.max(0, index)].time : addPeriods(data[lastIndex()].time, index - lastIndex(), state.interval);
+    function timeAt(index) {
+      if (index <= lastIndex()) return data[Math.max(0, index)].time;
+      return slots[index - data.length]?.time ?? addPeriods(data.at(-1).time, index - lastIndex(), state.interval);
+    }
     // نمط كل رسم: الافتراضي لنوعه، مع ما خصّصه المستخدم له
     const styleOf = d => ({ ...(DRAW_DEFAULT[d.type] || {}), ...(d.style || {}) });
     // لون الرسم؛ نطاق السعر أزرق للصعود وأحمر للهبوط إن لم يُخصَّص، وفيبوناتشي لونه من إعداداتها
@@ -1206,6 +1242,7 @@
           for (let i=old.length-1; i<data.length; i++) series.update(point(data[i],i));
         } else series.setData(data.map(point));
       }
+      if (old.at(-1).time !== data.at(-1).time) fillCalendar(slots.length);
       if (!tail && viewport) {
         const offset = data.findIndex(b=>b.time===old.at(-1).time) - old.length+1;
         const shift = offset > -old.length ? offset : 0;
@@ -1236,6 +1273,7 @@
     function build(keepRange) {
       if (disposed || !LWC) return;
       const saved = keepRange && chart ? chart.timeScale().getVisibleLogicalRange() : null;
+      cancelAnimationFrame(extendFrame); extendFrame = 0;
       chart?.remove();
       box.innerHTML = '';
       data = displayedBars();
@@ -1248,10 +1286,10 @@
         layout: { background: { type: 'solid', color: 'transparent' }, textColor: colors.muted, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 11, panes: { separatorColor: colors.line, separatorHoverColor: colors.line } },
         grid: { vertLines: { visible: false }, horzLines: { visible: false } },
         rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: shownInd('vol') ? 0.24 : 0.06 } },
-        timeScale: { borderVisible: false, rightOffset: 2, minBarSpacing: 0.05, timeVisible:intra(), secondsVisible:false,
+        timeScale: { borderVisible: false, rightOffset: 2, allowShiftVisibleRangeOnWhitespaceReplacement: true, minBarSpacing: 0.05, timeVisible:intra(), secondsVisible:false,
           ...(intra() ? {tickMarkFormatter:(t,kind) => kind >= 3 ? feed.hm(t) : null} : {}) },
         crosshair: { mode: LWC.CrosshairMode.Normal },
-        localization: { priceFormatter: p => f2.format(p), timeFormatter: t => crosshairDate(t, state.interval) }
+        localization: { locale: 'ar-SA-u-ca-gregory-nu-latn', priceFormatter: p => f2.format(p), timeFormatter: t => crosshairDate(t, state.interval) }
       });
       const { up, down } = colors;
       const minute = state.interval === '1m';
@@ -1269,6 +1307,8 @@
         if (minute && open === close) Object.assign(bar,{color:colors.ink,borderColor:colors.ink});
         return bar;
       });
+      calendar = chart.addSeries(LWC.LineSeries, { visible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      fillCalendar(512);
       indLines = []; selPrims = [];
       if (shownInd('vol')) {
         const s = indCfg.vol, upC = plotColor('vol', 'up'), downC = plotColor('vol', 'down');
@@ -2186,7 +2226,7 @@
 
     const theme = new MutationObserver(() => { if (!chart) return; colors = palette(panel); build(true); });
     current = { destroy({ keepFull = false } = {}) {
-      disposed = true; controller?.abort(); clearInterval(heartbeat); clearTimeout(pollTimer); clearTimeout(officialTimer);
+      disposed = true; cancelAnimationFrame(extendFrame); controller?.abort(); clearInterval(heartbeat); clearTimeout(pollTimer); clearTimeout(officialTimer);
       document.removeEventListener('visibilitychange', resume);
       if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); window.removeEventListener('portfolio-change', onPortfolio); window.removeEventListener('storage', onPortfolioStorage); chart?.remove(); chart = null; } };
     Promise.all([loadLib(), loadPortfolio()]).then(([lib, pf]) => {
@@ -2204,5 +2244,5 @@
   }
 
   // الحسابات مكشوفة للاختبارات
-  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { minuteSpan, minuteScale, minuteWindow, joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween } };
+  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { minuteSpan, minuteScale, minuteWindow, joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, SECTOR_PAGES, rangeLabel, addPeriods, periodsBetween, futurePeriods } };
 })();

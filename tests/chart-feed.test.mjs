@@ -112,3 +112,35 @@ test('minute scale pads a narrow market without editing OHLC or clipping wide ch
   assert.deepEqual(series,original);
   assert.ok(calc.minuteSpan([{open:101,high:101,low:101,close:101}])>0);
 });
+
+test('future axis has time only and matches saved drawing dates across period boundaries',()=>{
+  for (const [id,last,first] of [
+    ['d','2026-12-31','2027-01-03'],
+    ['w','2026-12-29','2027-01-03'],
+    ['m','2026-12-03','2027-01-01'],
+    ['q','2026-11-01','2027-01-01'],
+    ['half','2026-08-01','2027-01-01'],
+    ['y','2026-02-01','2027-01-01']
+  ]) {
+    const slots=calc.futurePeriods(last,id,520);
+    assert.deepEqual(plain(slots[0]),{time:first});
+    for(const n of [1,2,12,520]){
+      const t=slots[n-1].time;
+      assert.equal(t,calc.addPeriods(last,n,id));
+      assert.equal(calc.periodsBetween(last,t,id),n);
+    }
+  }
+  assert.equal(calc.periodsBetween('2026-12-27','2026-12-31','w'),0);
+});
+
+test('intraday time slots follow Riyadh sessions and roll forward when a new bar replaces a slot',()=>{
+  for (const [id,step] of Object.entries(feed.steps)) {
+    const last=open+Math.floor(18000/step)*step;
+    const slots=calc.futurePeriods(last,id,520);
+    assert.deepEqual(plain(slots[0]),{time:open+3*86400});
+    assert.deepEqual(plain(slots[1]),{time:open+3*86400+step});
+    assert.deepEqual(slots.slice(1),calc.futurePeriods(slots[0].time,id,519));
+    assert.equal(calc.periodsBetween(last,slots.at(-1).time,id),520);
+    assert.ok(slots.every(({time})=>feed.workday(feed.day(time)) && feed.hm(time)>='10:00' && feed.hm(time)<='15:00'));
+  }
+});
